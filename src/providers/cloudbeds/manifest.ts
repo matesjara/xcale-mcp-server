@@ -64,8 +64,11 @@ export const cloudbedsManifest: ProviderManifest = {
   // `+` and the country code, and its description says an empty list is not "no reservation", so a
   // consumer's warm cache must not keep the old "exact" description.
   // Bumped again (#240): `get_room_calendar` answers Cloudbeds' "No rate found" as `noRateFound: true`
-  // with no room types, and its description says so; `get_rate_plans` leads that error with the fact.
-  schemaVersion: '2026-11-20',
+  // with no room types instead of PROVIDER_ERROR, and its description says so; `get_rate_plans`
+  // leads that error with the fact. The tool's meaning changed, so `schemaVersion` moves (ADR 0001):
+  // a consumer's warm `tools/list` cache must drop the old `get_room_calendar` description.
+  // `providerVersion` moves to 0.16.2 with it.
+  schemaVersion: '2026-12-07',
   providerVersion: '0.16.2',
   logoUrl: '/assets/cloudbeds.svg',
   capabilities: { pagination: true },

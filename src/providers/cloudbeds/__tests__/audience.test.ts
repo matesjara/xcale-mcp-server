@@ -69,7 +69,7 @@ describe('cloudbeds publishes who each tool may serve', () => {
   });
 
   it('declares the version bump that a changed tools/list requires', () => {
-    expect(cloudbedsManifest.schemaVersion).toBe('2026-11-20');
+    expect(cloudbedsManifest.schemaVersion).toBe('2026-12-07');
     expect(cloudbedsManifest.providerVersion).toBe('0.16.2');
   });
 });

@@ -124,7 +124,8 @@ describe('cloudbeds publishes whose data each tool can reach', () => {
     // Moved again by xcale#1243 (`audience` in `_meta`), pinned in `audience.test.ts` as well.
     // Moved again by #67 + #66 (two write tools' input schemas narrowed), one bump for both.
     // Moved again by `find_guest_reservations`, the first record lookup (ADR 0023).
-    expect(cloudbedsManifest.schemaVersion).toBe('2026-11-20');
+    // Moved again by #240 (get_room_calendar answers No rate found as `noRateFound`).
+    expect(cloudbedsManifest.schemaVersion).toBe('2026-12-07');
     expect(cloudbedsManifest.providerVersion).toBe('0.16.2');
   });
 });
