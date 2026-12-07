@@ -125,6 +125,6 @@ describe('cloudbeds publishes whose data each tool can reach', () => {
     // Moved again by #67 + #66 (two write tools' input schemas narrowed), one bump for both.
     // Moved again by `find_guest_reservations`, the first record lookup (ADR 0023).
     expect(cloudbedsManifest.schemaVersion).toBe('2026-11-20');
-    expect(cloudbedsManifest.providerVersion).toBe('0.16.1');
+    expect(cloudbedsManifest.providerVersion).toBe('0.16.2');
   });
 });

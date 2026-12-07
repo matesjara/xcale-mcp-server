@@ -63,8 +63,10 @@ export const cloudbedsManifest: ProviderManifest = {
   // Bumped again (xcale-backend#3728): `find_guest_reservations` matches a phone with or without the
   // `+` and the country code, and its description says an empty list is not "no reservation", so a
   // consumer's warm cache must not keep the old "exact" description.
+  // Bumped again (#240): `get_room_calendar` answers Cloudbeds' "No rate found" as `noRateFound: true`
+  // with no room types, and its description says so; `get_rate_plans` leads that error with the fact.
   schemaVersion: '2026-11-20',
-  providerVersion: '0.16.1',
+  providerVersion: '0.16.2',
   logoUrl: '/assets/cloudbeds.svg',
   capabilities: { pagination: true },
   // A Cloudbeds token is scoped to its property; discover the propertyID via getHotels instead of
