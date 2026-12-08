@@ -245,6 +245,32 @@ function guestReservationOf(data: unknown, guestID: string): Record<string, unkn
   };
 }
 
+/**
+ * `getRatePlans` answers a window it holds no rate for as HTTP 200 + `success:false` and a message
+ * naming "No rate found" (observed 2026-11-13, La Cima). It is the property's answer — no rate is
+ * loaded or sellable for those dates (or, with a `roomTypeID`, for that room type) — not an outage,
+ * and it must not reach the agent as the same `PROVIDER_ERROR` a failing system produces. Matched on
+ * the message, case-insensitively, and only for `getRatePlans`: conservative like
+ * `classifyEnvelopeFailure`. Returns Cloudbeds' own message when it is that answer.
+ */
+const NO_RATE_FOUND = /no rate found/i;
+
+function noRateFoundMessage(res: RequestResult): string | undefined {
+  if (!res.ok || typeof res.data !== 'object' || res.data === null) return undefined;
+  const { success, message } = res.data as { success?: unknown; message?: unknown };
+  return success === false && typeof message === 'string' && NO_RATE_FOUND.test(message)
+    ? message
+    : undefined;
+}
+
+const NO_RATE_FOR_WINDOW = 'Cloudbeds has no rate for this window';
+
+/** What the calendar says about a window Cloudbeds holds no rate for. */
+const NO_RATE_CALENDAR_NOTE =
+  `${NO_RATE_FOR_WINDOW}, so nothing in it can be priced or booked through the system. ` +
+  'Cloudbeds does not say whether rates are not loaded yet or the dates are closed; ' +
+  'when a roomTypeID was given, it may also mean that room type has none.';
+
 function unwrap(res: RequestResult, method: string): Unwrapped {
   if (!res.ok) {
     const { code, detail } = classifyTransportFailure(res);
@@ -618,7 +644,11 @@ export function buildCloudbedsTools(
         'than that it is taken. It carries NO guest or reservation data, only inventory. Two more ' +
         'limits: it does not know the size of the party, so a free window is not proof the room ' +
         'fits them, and it does not price anything — use get_availability or get_rate_plans for ' +
-        'the dates the guest settles on.',
+        'the dates the guest settles on. ' +
+        'If Cloudbeds holds no rate for the window the answer carries `noRateFound: true` and no ' +
+        "room types: that is the property's answer, not a failure of its system — nothing in the " +
+        'window can be priced or booked, and Cloudbeds does not say whether rates are not loaded yet ' +
+        'or the dates are closed.',
       input: z
         .object({
           startDate: z
@@ -673,6 +703,19 @@ export function buildCloudbedsTools(
           // The whole tool rests on this: without it the response has no nightly rows to read.
           detailedRates: 'true',
         });
+        // "No rate found" is a calendar fact, not a failure: nothing in the window can be sold.
+        if (noRateFoundMessage(res) !== undefined) {
+          return ok(
+            {
+              from: args.startDate,
+              to: endDate,
+              roomTypes: [],
+              noRateFound: true,
+              weekdays: weekdaysFrom(args.startDate, endDate),
+            },
+            `${NO_RATE_CALENDAR_NOTE} ${WEEKDAYS_IN_DATA_NOTE}`,
+          );
+        }
         const u = unwrap(res, 'getRatePlans');
         if (!u.ok) return err(u.code, u.message);
 
@@ -927,6 +970,11 @@ export function buildCloudbedsTools(
           // Cloudbeds reads this as a query string; send the wire value it expects.
           detailedRates: args.detailedRates === undefined ? undefined : String(args.detailedRates),
         });
+        // The error stays (consumers read a list); it just leads with the fact, then Cloudbeds' words.
+        const noRate = noRateFoundMessage(res);
+        if (noRate !== undefined) {
+          return err(ProviderErrorCode.PROVIDER_ERROR, `${NO_RATE_FOR_WINDOW}. ${noRate}`);
+        }
         const u = unwrap(res, 'getRatePlans');
         return u.ok ? ok(u.data) : err(u.code, u.message);
       },
