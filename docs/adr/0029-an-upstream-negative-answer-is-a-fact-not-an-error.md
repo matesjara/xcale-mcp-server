@@ -1,10 +1,9 @@
-# ADR: An upstream negative answer is a fact, not an error
+# ADR 0029: An upstream negative answer is a fact, not an error
 
 - **Status:** Accepted (2026-12-08)
 - **Date:** 2026-12-08
 - **Decision makers:** CTO (C-level decision on matesjara/xcale-mcp-server#240, PR #241)
 - **Tags:** contract, errors, cloudbeds, agent-fit
-- **Number:** _unassigned (assigned at merge)_
 - **Relates to:** [0001 — additive contract versioning](0001-additive-contract-versioning.md),
   [0007 — typed tool result and error contract](0007-typed-tool-result-error-contract.md)
 
