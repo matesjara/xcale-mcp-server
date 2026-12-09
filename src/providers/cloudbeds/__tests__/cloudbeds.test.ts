@@ -319,6 +319,109 @@ describe('cloudbeds provider', () => {
     expect(r).toMatchObject({ kind: 'error', code: ProviderErrorCode.PROVIDER_ERROR });
   });
 
+  // OBSERVED 2026-11-13 (La Cima, xcale-backend#5215): for a window with no rate loaded or sellable,
+  // getRatePlans answers 200 + success:false with this sentence. It is the property's answer, not an
+  // outage — the agent read three PROVIDER_ERRORs as the hotel's system failing and escalated.
+  const NO_RATE_FOUND =
+    'We are sorry but we could not accommodate your request. No rate found. Please verify roomTypeID or choose fewer number of guests.';
+
+  it('get_room_calendar answers "No rate found" as a calendar fact, not a provider failure', async () => {
+    const provider = createCloudbedsProvider({
+      fetchImpl: fakeFetch({
+        getRatePlans: { status: 200, body: { success: false, message: NO_RATE_FOUND } },
+      }),
+    });
+    const r = await provider.callTool(
+      'mcp_cloudbeds_get_room_calendar',
+      { startDate: '2027-02-01', endDate: '2027-03-01' },
+      ctx({ propertyID: 'PROP1' }),
+    );
+    expect(r).toMatchObject({
+      kind: 'success',
+      data: { from: '2027-02-01', to: '2027-03-01', roomTypes: [], noRateFound: true },
+    });
+    const data = (r as { data: { weekdays: unknown } }).data;
+    expect(data.weekdays).toBeDefined();
+    const message = (r as { message?: string }).message ?? '';
+    expect(message).toMatch(/no rate/i);
+    expect(message).toMatch(/priced or booked/i);
+    expect(message).toMatch(/not loaded yet or the dates are closed/i);
+    expect(message).toMatch(/room type/i);
+  });
+
+  it('get_room_calendar matches "No rate found" case-insensitively', async () => {
+    const provider = createCloudbedsProvider({
+      fetchImpl: fakeFetch({
+        getRatePlans: { status: 200, body: { success: false, message: 'NO RATE FOUND.' } },
+      }),
+    });
+    const r = await provider.callTool(
+      'mcp_cloudbeds_get_room_calendar',
+      { startDate: '2027-02-01', endDate: '2027-03-01', roomTypeID: '679065' },
+      ctx({ propertyID: 'PROP1' }),
+    );
+    expect(r).toMatchObject({ kind: 'success', data: { noRateFound: true, roomTypes: [] } });
+  });
+
+  it('get_room_calendar keeps any other getRatePlans envelope failure a PROVIDER_ERROR', async () => {
+    const provider = createCloudbedsProvider({
+      fetchImpl: fakeFetch({
+        getRatePlans: {
+          status: 200,
+          body: { success: false, message: 'Temporary glitch, try later.' },
+        },
+      }),
+    });
+    const r = await provider.callTool(
+      'mcp_cloudbeds_get_room_calendar',
+      { startDate: '2027-02-01', endDate: '2027-03-01' },
+      ctx({ propertyID: 'PROP1' }),
+    );
+    expect(r).toMatchObject({
+      kind: 'error',
+      code: ProviderErrorCode.PROVIDER_ERROR,
+      message: 'Temporary glitch, try later.',
+    });
+  });
+
+  it('get_rate_plans keeps "No rate found" an error, led by the fact, with Cloudbeds\' words after', async () => {
+    const provider = createCloudbedsProvider({
+      fetchImpl: fakeFetch({
+        getRatePlans: { status: 200, body: { success: false, message: NO_RATE_FOUND } },
+      }),
+    });
+    const r = await provider.callTool(
+      'mcp_cloudbeds_get_rate_plans',
+      { startDate: '2027-03-03', endDate: '2027-03-05' },
+      ctx({ propertyID: 'PROP1' }),
+    );
+    expect(r).toMatchObject({ kind: 'error', code: ProviderErrorCode.PROVIDER_ERROR });
+    const message = (r as { message: string }).message;
+    expect(message).toMatch(/^Cloudbeds has no rate for this window/);
+    expect(message).toContain(NO_RATE_FOUND);
+  });
+
+  it('get_rate_plans leaves an unrelated envelope message verbatim', async () => {
+    const provider = createCloudbedsProvider({
+      fetchImpl: fakeFetch({
+        getRatePlans: {
+          status: 200,
+          body: { success: false, message: 'Temporary glitch, try later.' },
+        },
+      }),
+    });
+    const r = await provider.callTool(
+      'mcp_cloudbeds_get_rate_plans',
+      { startDate: '2027-03-03', endDate: '2027-03-05' },
+      ctx({ propertyID: 'PROP1' }),
+    );
+    expect(r).toMatchObject({
+      kind: 'error',
+      code: ProviderErrorCode.PROVIDER_ERROR,
+      message: 'Temporary glitch, try later.',
+    });
+  });
+
   // --- create_reservation (E-08 write path) -------------------------------------------------
 
   const validBooking = {
