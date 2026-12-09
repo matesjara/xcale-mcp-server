@@ -297,6 +297,8 @@ describe('restofy reservations — S7 create_reservation', () => {
   it.each([
     ['a day the month does not have', '2026-02-31T20:00:00-05:00'],
     ['an hour the day does not have', '2026-11-21T25:99:00Z'],
+    ['an offset that does not exist', '2026-11-21T20:00:00+99:99'],
+    ['an offset minute that does not exist', '2026-11-21T20:00:00-05:60'],
   ])('refuses %s, never booking another day nor throwing', async (_why, reservedAt) => {
     const capture: Captured[] = [];
     const provider = createRestofyProvider({ fetchImpl: fakeRestofy({}, capture) });

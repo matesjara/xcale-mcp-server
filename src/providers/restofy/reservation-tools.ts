@@ -28,6 +28,13 @@ function isRealDateTime(value: string): boolean {
   );
 }
 
+/** Whether the written offset exists: `new Date` cannot read `+99:99` or `-05:60` and would throw later. */
+function isRealOffset(value: string): boolean {
+  const m = /([+-])(\d{2}):(\d{2})$/.exec(value);
+  if (!m) return true; // `Z`
+  return Number(m[2]) <= 23 && Number(m[3]) <= 59;
+}
+
 /** A calendar date that exists, `YYYY-MM-DD`. */
 const isoDate = z
   .string()
@@ -43,7 +50,8 @@ const isoDateTime = z
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/,
     'an ISO 8601 date-time with its offset',
   )
-  .refine(isRealDateTime, 'a date and time that exist');
+  .refine(isRealDateTime, 'a date and time that exist')
+  .refine(isRealOffset, 'an offset that exists (hours 00–23, minutes 00–59)');
 const scope = z.enum(['today', 'upcoming', 'history']);
 
 /** At most this many areas are read in detail; a restaurant has a handful. */
