@@ -74,6 +74,9 @@ function classifyEnvelopeFailure(message: string | undefined): ProviderErrorCode
  * not the status code — is what tells us a call failed. Every tool must unwrap through here; that is
  * why the paginated list reuses it too rather than re-implementing the check.
  */
+// A calendar date, no time: Cloudbeds answers a datetime on a date filter with 200 + success:false.
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
  * Some Cloudbeds endpoints are served ONLY to partner integrations. Asked with a property-level API
  * key they answer **HTTP 403** and `"This call is restricted to third-party integrations."` —
@@ -90,9 +93,6 @@ function classifyEnvelopeFailure(message: string | undefined): ProviderErrorCode
  * a body" would hide real revocations, which is the failure this provider already learned once
  * (see `classifyEnvelopeFailure`, the revoked-app case).
  */
-// A calendar date, no time: Cloudbeds answers a datetime on a date filter with 200 + success:false.
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-
 const PARTNER_ONLY_REFUSAL = /restricted to third-party integrations/i;
 
 function classifyTransportFailure(res: Extract<RequestResult, { ok: false }>): {
