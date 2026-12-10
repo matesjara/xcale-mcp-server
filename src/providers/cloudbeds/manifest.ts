@@ -68,8 +68,11 @@ export const cloudbedsManifest: ProviderManifest = {
   // leads that error with the fact. The tool's meaning changed, so `schemaVersion` moves (ADR 0001):
   // a consumer's warm `tools/list` cache must drop the old `get_room_calendar` description.
   // `providerVersion` moves to 0.16.2 with it.
-  schemaVersion: '2026-12-07',
-  providerVersion: '0.16.2',
+  // Bumped again (xcale-mcp-server#239): `create_reservation` accepts an optional `sourceID` (a
+  // primary source, `^s-\d+$`) and its description says where it comes from, so a warm `tools/list`
+  // cache must drop the old schema. `providerVersion` moves to 0.16.3 with it.
+  schemaVersion: '2026-12-09',
+  providerVersion: '0.16.3',
   logoUrl: '/assets/cloudbeds.svg',
   capabilities: { pagination: true },
   // A Cloudbeds token is scoped to its property; discover the propertyID via getHotels instead of

@@ -125,7 +125,7 @@ describe('cloudbeds publishes whose data each tool can reach', () => {
     // Moved again by #67 + #66 (two write tools' input schemas narrowed), one bump for both.
     // Moved again by `find_guest_reservations`, the first record lookup (ADR 0023).
     // Moved again by #240 (get_room_calendar answers No rate found as `noRateFound`).
-    expect(cloudbedsManifest.schemaVersion).toBe('2026-12-07');
-    expect(cloudbedsManifest.providerVersion).toBe('0.16.2');
+    expect(cloudbedsManifest.schemaVersion).toBe('2026-12-09');
+    expect(cloudbedsManifest.providerVersion).toBe('0.16.3');
   });
 });
