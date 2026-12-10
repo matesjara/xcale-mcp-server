@@ -605,7 +605,7 @@ describe('cloudbeds provider', () => {
   it('list_reservations can ask for the three moments of a stay — arriving, in-house, departed', async () => {
     // Cloudbeds' guest-communication blueprint names exactly these filters, and certification asks
     // for at least one of the three. `status=checked_out` alone is not the departed window: it
-    // returns every guest who ever left, so without the checkedOut pair the post-stay moment is
+    // returns every guest who ever left, so without the checkOut pair the post-stay moment is
     // reachable only by paging the property's whole history.
     let calledUrl = '';
     const capturingFetch = (async (url: string | URL) => {
@@ -619,15 +619,78 @@ describe('cloudbeds provider', () => {
         page: 1,
         pageSize: 10,
         status: 'checked_out',
+        checkOutFrom: '2026-08-01',
+        checkOutTo: '2026-08-02',
+      },
+      ctx({ propertyID: 'PROP1' }),
+    );
+    const qs = new URL(calledUrl).searchParams;
+    expect(qs.get('status')).toBe('checked_out');
+    expect(qs.get('checkOutFrom')).toBe('2026-08-01');
+    expect(qs.get('checkOutTo')).toBe('2026-08-02');
+    // The old names are not Cloudbeds parameters (silently ignored): they never go on the wire.
+    expect(qs.has('checkedOutFrom')).toBe(false);
+    expect(qs.has('checkedOutTo')).toBe(false);
+  });
+
+  it('list_reservations maps the deprecated checkedOutFrom/checkedOutTo aliases to checkOutFrom/checkOutTo', async () => {
+    let calledUrl = '';
+    const capturingFetch = (async (url: string | URL) => {
+      calledUrl = url.toString();
+      return new Response(JSON.stringify({ success: true, data: [], total: 0 }), { status: 200 });
+    }) as FetchLike;
+    const provider = createCloudbedsProvider({ fetchImpl: capturingFetch });
+    await provider.callTool(
+      'mcp_cloudbeds_list_reservations',
+      {
+        page: 1,
+        pageSize: 10,
         checkedOutFrom: '2026-08-01',
         checkedOutTo: '2026-08-02',
       },
       ctx({ propertyID: 'PROP1' }),
     );
     const qs = new URL(calledUrl).searchParams;
-    expect(qs.get('status')).toBe('checked_out');
-    expect(qs.get('checkedOutFrom')).toBe('2026-08-01');
-    expect(qs.get('checkedOutTo')).toBe('2026-08-02');
+    expect(qs.get('checkOutFrom')).toBe('2026-08-01');
+    expect(qs.get('checkOutTo')).toBe('2026-08-02');
+    expect(qs.has('checkedOutFrom')).toBe(false);
+    expect(qs.has('checkedOutTo')).toBe(false);
+
+    // The new name wins when both are given.
+    await provider.callTool(
+      'mcp_cloudbeds_list_reservations',
+      {
+        page: 1,
+        pageSize: 10,
+        checkOutFrom: '2026-09-01',
+        checkedOutFrom: '2026-08-01',
+      },
+      ctx({ propertyID: 'PROP1' }),
+    );
+    expect(new URL(calledUrl).searchParams.get('checkOutFrom')).toBe('2026-09-01');
+  });
+
+  it('list_reservations refuses a non-date departed window before any fetch', async () => {
+    let fetched = false;
+    const capturingFetch = (async () => {
+      fetched = true;
+      return new Response(JSON.stringify({ success: true, data: [], total: 0 }), { status: 200 });
+    }) as FetchLike;
+    const provider = createCloudbedsProvider({ fetchImpl: capturingFetch });
+    for (const bad of [
+      { checkOutFrom: '2026-08-01T00:00:00Z' },
+      { checkOutTo: '2026-08-01T00:00:00Z' },
+      { checkedOutFrom: '2026-08-01T00:00:00Z' },
+      { checkedOutTo: 'tomorrow' },
+    ]) {
+      const r = await provider.callTool(
+        'mcp_cloudbeds_list_reservations',
+        { page: 1, pageSize: 10, ...bad },
+        ctx({ propertyID: 'PROP1' }),
+      );
+      expect(r).toMatchObject({ kind: 'error', code: ProviderErrorCode.INVALID_INPUT });
+    }
+    expect(fetched).toBe(false);
   });
 
   // --- modify_reservation (W3) -----------------------------------------------------------------

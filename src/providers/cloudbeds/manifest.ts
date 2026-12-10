@@ -71,8 +71,12 @@ export const cloudbedsManifest: ProviderManifest = {
   // Bumped again (xcale-mcp-server#239): `create_reservation` accepts an optional `sourceID` (a
   // primary source, `^s-\d+$`) and its description says where it comes from, so a warm `tools/list`
   // cache must drop the old schema. `providerVersion` moves to 0.16.3 with it.
-  schemaVersion: '2026-12-09',
-  providerVersion: '0.16.3',
+  // Bumped again (xcale-mcp-server#247): `list_reservations` takes its departed window as
+  // `checkOutFrom` / `checkOutTo` (dates, scheduled check-out, inclusive) and sends it to Cloudbeds
+  // under those names; `checkedOutFrom` / `checkedOutTo` stay as deprecated aliases for one release.
+  // The input schema moved, so a warm `tools/list` cache must drop the old one.
+  schemaVersion: '2026-12-10',
+  providerVersion: '0.16.4',
   logoUrl: '/assets/cloudbeds.svg',
   capabilities: { pagination: true },
   // A Cloudbeds token is scoped to its property; discover the propertyID via getHotels instead of

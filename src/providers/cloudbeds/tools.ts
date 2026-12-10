@@ -90,6 +90,9 @@ function classifyEnvelopeFailure(message: string | undefined): ProviderErrorCode
  * a body" would hide real revocations, which is the failure this provider already learned once
  * (see `classifyEnvelopeFailure`, the revoked-app case).
  */
+// A calendar date, no time: Cloudbeds answers a datetime on a date filter with 200 + success:false.
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
 const PARTNER_ONLY_REFUSAL = /restricted to third-party integrations/i;
 
 function classifyTransportFailure(res: Extract<RequestResult, { ok: false }>): {
@@ -421,7 +424,9 @@ export function buildCloudbedsTools(
         'List reservations for the property, filtered by status and/or by check-in or check-out ' +
         'dates. The three date/status combinations cover the three moments of a stay: arriving ' +
         '(checkInFrom/checkInTo), in-house (status=checked_in), and departed ' +
-        '(checkedOutFrom/checkedOutTo with status=checked_out).',
+        '(checkOutFrom/checkOutTo with status=checked_out). checkOutFrom/checkOutTo are dates ' +
+        "(YYYY-MM-DD) that filter on the reservation's scheduled check-out date, inclusive at " +
+        'both ends. checkedOutFrom/checkedOutTo are deprecated aliases of them.',
       input: z.object({
         status: z.string().optional(),
         checkInFrom: z.string().optional(),
@@ -429,10 +434,36 @@ export function buildCloudbedsTools(
         // The departed window. Same shape as the check-in pair and it costs two lines, but without
         // it the post-stay moment is unreachable: filtering `status=checked_out` alone returns every
         // guest who ever left, and a consumer would have to page the whole history to find
-        // yesterday's departures. Cloudbeds' own guest-communication blueprint names these two as
-        // the post-departure filter.
-        checkedOutFrom: z.string().optional(),
-        checkedOutTo: z.string().optional(),
+        // yesterday's departures. Cloudbeds' `getReservations` names these `checkOutFrom` /
+        // `checkOutTo` (observed live, xcale-mcp-server#247): date only `YYYY-MM-DD` (a datetime
+        // answers 200 with success:false), inclusive at both ends, keyed on the reservation's
+        // scheduled check-out date, not the actual check-out time.
+        checkOutFrom: z
+          .string()
+          .regex(DATE_ONLY, 'must be YYYY-MM-DD')
+          .optional()
+          .describe(
+            "Departed window start, YYYY-MM-DD, on the reservation's scheduled check-out date (inclusive).",
+          ),
+        checkOutTo: z
+          .string()
+          .regex(DATE_ONLY, 'must be YYYY-MM-DD')
+          .optional()
+          .describe(
+            "Departed window end, YYYY-MM-DD, on the reservation's scheduled check-out date (inclusive).",
+          ),
+        // Deprecated aliases for one release: these were never Cloudbeds parameters (silently
+        // ignored there), so they map to the names above on the wire and are never sent as-is.
+        checkedOutFrom: z
+          .string()
+          .regex(DATE_ONLY, 'must be YYYY-MM-DD')
+          .optional()
+          .describe('Deprecated alias of checkOutFrom; checkOutFrom wins when both are given.'),
+        checkedOutTo: z
+          .string()
+          .regex(DATE_ONLY, 'must be YYYY-MM-DD')
+          .optional()
+          .describe('Deprecated alias of checkOutTo; checkOutTo wins when both are given.'),
         // External-reference filters — how a consumer reconciles a booking it created. Each
         // reservation in the response also carries `thirdPartyIdentifier` verbatim, so a consumer can
         // reconcile either server-side (this filter) or client-side over a bounded window.
@@ -455,8 +486,8 @@ export function buildCloudbedsTools(
           status: args.status,
           checkInFrom: args.checkInFrom,
           checkInTo: args.checkInTo,
-          checkedOutFrom: args.checkedOutFrom,
-          checkedOutTo: args.checkedOutTo,
+          checkOutFrom: args.checkOutFrom ?? args.checkedOutFrom,
+          checkOutTo: args.checkOutTo ?? args.checkedOutTo,
           sourceReservationId: args.sourceReservationId,
           sourceId: args.sourceId,
         });
