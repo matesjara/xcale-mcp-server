@@ -74,6 +74,20 @@ function classifyEnvelopeFailure(message: string | undefined): ProviderErrorCode
  * not the status code — is what tells us a call failed. Every tool must unwrap through here; that is
  * why the paginated list reuses it too rather than re-implementing the check.
  */
+// A calendar date, no time: Cloudbeds answers a datetime on a date filter with 200 + success:false.
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * A deprecated `checkedOut*` alias was a free string on the contract, so it stays one. Cloudbeds
+ * answers a datetime with success:false, so a value that starts with a date is trimmed to it;
+ * anything else goes through as-is and Cloudbeds' envelope error surfaces as before.
+ */
+function aliasDate(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(value);
+  return m ? m[1] : value;
+}
+
 /**
  * Some Cloudbeds endpoints are served ONLY to partner integrations. Asked with a property-level API
  * key they answer **HTTP 403** and `"This call is restricted to third-party integrations."` —
@@ -421,7 +435,9 @@ export function buildCloudbedsTools(
         'List reservations for the property, filtered by status and/or by check-in or check-out ' +
         'dates. The three date/status combinations cover the three moments of a stay: arriving ' +
         '(checkInFrom/checkInTo), in-house (status=checked_in), and departed ' +
-        '(checkedOutFrom/checkedOutTo with status=checked_out).',
+        '(checkOutFrom/checkOutTo with status=checked_out). checkOutFrom/checkOutTo are dates ' +
+        "(YYYY-MM-DD) that filter on the reservation's scheduled check-out date, inclusive at " +
+        'both ends. checkedOutFrom/checkedOutTo are deprecated aliases of them.',
       input: z.object({
         status: z.string().optional(),
         checkInFrom: z.string().optional(),
@@ -429,10 +445,38 @@ export function buildCloudbedsTools(
         // The departed window. Same shape as the check-in pair and it costs two lines, but without
         // it the post-stay moment is unreachable: filtering `status=checked_out` alone returns every
         // guest who ever left, and a consumer would have to page the whole history to find
-        // yesterday's departures. Cloudbeds' own guest-communication blueprint names these two as
-        // the post-departure filter.
-        checkedOutFrom: z.string().optional(),
-        checkedOutTo: z.string().optional(),
+        // yesterday's departures. Cloudbeds' `getReservations` names these `checkOutFrom` /
+        // `checkOutTo` (observed live, xcale-mcp-server#247): date only `YYYY-MM-DD` (a datetime
+        // answers 200 with success:false), inclusive at both ends, keyed on the reservation's
+        // scheduled check-out date, not the actual check-out time.
+        checkOutFrom: z
+          .string()
+          .regex(DATE_ONLY, 'must be YYYY-MM-DD')
+          .optional()
+          .describe(
+            "Departed window start, YYYY-MM-DD, on the reservation's scheduled check-out date (inclusive).",
+          ),
+        checkOutTo: z
+          .string()
+          .regex(DATE_ONLY, 'must be YYYY-MM-DD')
+          .optional()
+          .describe(
+            "Departed window end, YYYY-MM-DD, on the reservation's scheduled check-out date (inclusive).",
+          ),
+        // Deprecated aliases for one release: these were never Cloudbeds parameters (silently
+        // ignored there), so they map to the names above on the wire and are never sent as-is.
+        checkedOutFrom: z
+          .string()
+          .optional()
+          .describe(
+            'Deprecated alias of checkOutFrom; checkOutFrom wins when both are given. A datetime is trimmed to its date.',
+          ),
+        checkedOutTo: z
+          .string()
+          .optional()
+          .describe(
+            'Deprecated alias of checkOutTo; checkOutTo wins when both are given. A datetime is trimmed to its date.',
+          ),
         // External-reference filters — how a consumer reconciles a booking it created. Each
         // reservation in the response also carries `thirdPartyIdentifier` verbatim, so a consumer can
         // reconcile either server-side (this filter) or client-side over a bounded window.
@@ -455,8 +499,8 @@ export function buildCloudbedsTools(
           status: args.status,
           checkInFrom: args.checkInFrom,
           checkInTo: args.checkInTo,
-          checkedOutFrom: args.checkedOutFrom,
-          checkedOutTo: args.checkedOutTo,
+          checkOutFrom: args.checkOutFrom ?? aliasDate(args.checkedOutFrom),
+          checkOutTo: args.checkOutTo ?? aliasDate(args.checkedOutTo),
           sourceReservationId: args.sourceReservationId,
           sourceId: args.sourceId,
         });
