@@ -78,6 +78,17 @@ function classifyEnvelopeFailure(message: string | undefined): ProviderErrorCode
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
+ * A deprecated `checkedOut*` alias was a free string on the contract, so it stays one. Cloudbeds
+ * answers a datetime with success:false, so a value that starts with a date is trimmed to it;
+ * anything else goes through as-is and Cloudbeds' envelope error surfaces as before.
+ */
+function aliasDate(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(value);
+  return m ? m[1] : value;
+}
+
+/**
  * Some Cloudbeds endpoints are served ONLY to partner integrations. Asked with a property-level API
  * key they answer **HTTP 403** and `"This call is restricted to third-party integrations."` —
  * measured 2026-08-20 against a live property on `getEmailTemplates` and `getEmailSchedule`.
@@ -456,14 +467,16 @@ export function buildCloudbedsTools(
         // ignored there), so they map to the names above on the wire and are never sent as-is.
         checkedOutFrom: z
           .string()
-          .regex(DATE_ONLY, 'must be YYYY-MM-DD')
           .optional()
-          .describe('Deprecated alias of checkOutFrom; checkOutFrom wins when both are given.'),
+          .describe(
+            'Deprecated alias of checkOutFrom; checkOutFrom wins when both are given. A datetime is trimmed to its date.',
+          ),
         checkedOutTo: z
           .string()
-          .regex(DATE_ONLY, 'must be YYYY-MM-DD')
           .optional()
-          .describe('Deprecated alias of checkOutTo; checkOutTo wins when both are given.'),
+          .describe(
+            'Deprecated alias of checkOutTo; checkOutTo wins when both are given. A datetime is trimmed to its date.',
+          ),
         // External-reference filters — how a consumer reconciles a booking it created. Each
         // reservation in the response also carries `thirdPartyIdentifier` verbatim, so a consumer can
         // reconcile either server-side (this filter) or client-side over a bounded window.
@@ -486,8 +499,8 @@ export function buildCloudbedsTools(
           status: args.status,
           checkInFrom: args.checkInFrom,
           checkInTo: args.checkInTo,
-          checkOutFrom: args.checkOutFrom ?? args.checkedOutFrom,
-          checkOutTo: args.checkOutTo ?? args.checkedOutTo,
+          checkOutFrom: args.checkOutFrom ?? aliasDate(args.checkedOutFrom),
+          checkOutTo: args.checkOutTo ?? aliasDate(args.checkedOutTo),
           sourceReservationId: args.sourceReservationId,
           sourceId: args.sourceId,
         });

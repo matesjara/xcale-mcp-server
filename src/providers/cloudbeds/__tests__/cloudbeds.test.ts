@@ -670,6 +670,39 @@ describe('cloudbeds provider', () => {
     expect(new URL(calledUrl).searchParams.get('checkOutFrom')).toBe('2026-09-01');
   });
 
+  it('list_reservations keeps the deprecated aliases free strings, trimming a datetime to its date', async () => {
+    let calledUrl = '';
+    const capturingFetch = (async (url: string | URL) => {
+      calledUrl = url.toString();
+      return new Response(JSON.stringify({ success: true, data: [], total: 0 }), { status: 200 });
+    }) as FetchLike;
+    const provider = createCloudbedsProvider({ fetchImpl: capturingFetch });
+    const r = await provider.callTool(
+      'mcp_cloudbeds_list_reservations',
+      {
+        page: 1,
+        pageSize: 10,
+        checkedOutFrom: '2026-08-01T10:00:00Z',
+        checkedOutTo: '2026-08-02T23:59:59+00:00',
+      },
+      ctx({ propertyID: 'PROP1' }),
+    );
+    expect(r).not.toMatchObject({ kind: 'error', code: ProviderErrorCode.INVALID_INPUT });
+    const qs = new URL(calledUrl).searchParams;
+    expect(qs.get('checkOutFrom')).toBe('2026-08-01');
+    expect(qs.get('checkOutTo')).toBe('2026-08-02');
+    expect(qs.has('checkedOutFrom')).toBe(false);
+    expect(qs.has('checkedOutTo')).toBe(false);
+
+    // Anything that does not start with a date goes through as-is (Cloudbeds' envelope answers).
+    await provider.callTool(
+      'mcp_cloudbeds_list_reservations',
+      { page: 1, pageSize: 10, checkedOutFrom: 'tomorrow' },
+      ctx({ propertyID: 'PROP1' }),
+    );
+    expect(new URL(calledUrl).searchParams.get('checkOutFrom')).toBe('tomorrow');
+  });
+
   it('list_reservations refuses a non-date departed window before any fetch', async () => {
     let fetched = false;
     const capturingFetch = (async () => {
@@ -680,8 +713,7 @@ describe('cloudbeds provider', () => {
     for (const bad of [
       { checkOutFrom: '2026-08-01T00:00:00Z' },
       { checkOutTo: '2026-08-01T00:00:00Z' },
-      { checkedOutFrom: '2026-08-01T00:00:00Z' },
-      { checkedOutTo: 'tomorrow' },
+      { checkOutFrom: 'tomorrow' },
     ]) {
       const r = await provider.callTool(
         'mcp_cloudbeds_list_reservations',
