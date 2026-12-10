@@ -771,7 +771,10 @@ export function buildCloudbedsTools(
         'captures no card and moves no money. thirdPartyIdentifier is required: your own unique ' +
         'reference for this booking. If the call fails or times out, the reservation may still have ' +
         'been created — look for it with list_reservations (each reservation carries its ' +
-        'thirdPartyIdentifier) before trying again, and retry with the SAME reference, never a new one.',
+        'thirdPartyIdentifier) before trying again, and retry with the SAME reference, never a new one. ' +
+        'Optional sourceID files the reservation under a primary source: the sourceID of a primary source ' +
+        '(isThirdParty false) from get_property_configuration.sources, as returned ("s-" and digits only); ' +
+        'leave it out for the default, Website/Booking Engine.',
       input: z
         .object({
           // Stay
@@ -831,6 +834,17 @@ export function buildCloudbedsTools(
             .min(1)
             .describe(
               'Your unique reference for this booking. Reuse the same value on any retry of it.',
+            ),
+
+          // Booking source (docs/design/cloudbeds-booking-source/api-contract.md): a primary source's id
+          // as `getSources` returns it. Flows to postReservation through `...args`, untranslated; a
+          // third-party (`ss-`) or suffixed id never reaches Cloudbeds.
+          sourceID: z
+            .string()
+            .regex(/^s-\d+$/)
+            .optional()
+            .describe(
+              'sourceID of a primary source from get_property_configuration.sources, e.g. "s-1195759". Omit for Website/Booking Engine.',
             ),
 
           // Misc
