@@ -520,6 +520,54 @@ describe('cloudbeds provider', () => {
     expect(r).toMatchObject({ kind: 'error', code: ProviderErrorCode.INVALID_INPUT });
   });
 
+  // --- sourceID (booking attribution C1, docs/design/cloudbeds-booking-source/api-contract.md) ---
+
+  // Recorded from the tool BEFORE `sourceID` existed (validBooking, propertyID PROP1): the exact bytes
+  // the request body carried. Without `sourceID` the body must stay identical to it.
+  const BODY_BEFORE_SOURCE_ID =
+    'propertyID=PROP1&startDate=2026-08-10&endDate=2026-08-12&guestFirstName=Ana&guestLastName=Gomez&guestCountry=CO&guestZip=110111&guestEmail=ana%40example.com&rooms%5B0%5D%5BroomTypeID%5D=679065&rooms%5B0%5D%5Bquantity%5D=1&rooms%5B0%5D%5BroomRateID%5D=3206090&adults%5B0%5D%5BroomTypeID%5D=679065&adults%5B0%5D%5Bquantity%5D=2&children%5B0%5D%5BroomTypeID%5D=679065&children%5B0%5D%5Bquantity%5D=0&paymentMethod=cash&thirdPartyIdentifier=xtest-1';
+
+  it('create_reservation without sourceID sends the body it sent before the field existed', async () => {
+    const { body } = await captureCreate(validBooking);
+    expect(body.toString()).toBe(BODY_BEFORE_SOURCE_ID);
+    expect(body.has('sourceID')).toBe(false);
+  });
+
+  it('create_reservation hands a primary sourceID to postReservation as given', async () => {
+    const { r, body } = await captureCreate({ ...validBooking, sourceID: 's-1195759' });
+    expect(r).toMatchObject({ kind: 'success' });
+    expect(body.get('sourceID')).toBe('s-1195759');
+  });
+
+  it.each(['ss-12-1', 's-12-1', '', '12'])(
+    'create_reservation rejects sourceID %j by its schema and never reaches the provider',
+    async (sourceID) => {
+      let called = false;
+      const provider = createCloudbedsProvider({
+        fetchImpl: (async () => {
+          called = true;
+          return new Response('{}', { status: 200 });
+        }) as FetchLike,
+      });
+      const r = await provider.callTool(
+        'mcp_cloudbeds_create_reservation',
+        { ...validBooking, sourceID },
+        ctx({ propertyID: 'PROP1' }),
+      );
+      expect(r).toMatchObject({ kind: 'error', code: ProviderErrorCode.INVALID_INPUT });
+      expect(called).toBe(false);
+    },
+  );
+
+  it('create_reservation says where the sourceID comes from', () => {
+    const tool = createCloudbedsProvider({ fetchImpl: fakeFetch({}) })
+      .listTools()
+      .find((t) => t.name === 'mcp_cloudbeds_create_reservation');
+    expect(tool?.description).toContain('get_property_configuration');
+    expect(tool?.description).toContain('sources');
+    expect(tool?.description).toContain('primary');
+  });
+
   it('create_reservation returns the provider payload verbatim (fields live at the envelope root)', async () => {
     const created = {
       success: true,
