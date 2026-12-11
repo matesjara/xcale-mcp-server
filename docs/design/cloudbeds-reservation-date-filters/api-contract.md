@@ -1,6 +1,6 @@
 # Cloudbeds reservation date filters — API Contract (provider delta)
 
-> Last modified: 2026-12-10
+> Last modified: 2026-12-11
 > Consumer: matesjara/xcale-backend#5727 (L5c), its contract §9.1 (`docs/design/tenant-results-dashboard/api-contract.md`)
 > Leaf: matesjara/xcale-mcp-server#243 (L4 of matesjara/xcale-backend#4941) · CTO decision: 2026-12-10, on the issue
 > Status: in build
@@ -48,10 +48,12 @@ The caller **never converts to UTC**; the value is sent verbatim.
 
 ### 1.3 Time zone
 
-**Not observed.** Cloudbeds compares in the same frame as the `dateCreated` / `dateModified` text of its rows (a
-filter equal to a row's own text returns it). A consumer that compares those texts needs nothing else. Whether that
-frame is the property's local time or UTC is not stated by Cloudbeds and was not proven; a consumer must not
-assume either, and must not convert between the filter and the row text.
+**Observed: the property's local time.** Cloudbeds compares in the same frame as the `dateCreated` / `dateModified`
+text of its rows (a filter equal to a row's own text returns it), and that frame is the property's local time: on
+`getReservationsWithRateDetails`, `dateModified` minus `dateModifiedUTC` is exactly the property's offset (−5 h on 436
+of 436 rows at a Colombian property), and a `modifiedFrom/To` window matched the rows by their local `dateModified`,
+never by their UTC value ([spike of 2026-12-11](https://github.com/matesjara/xcale-backend/issues/2900#issuecomment-7610879046)).
+A consumer sends the filter in the property's local time, as the row text reads, and never converts it to UTC.
 
 ### 1.4 Wire mapping
 
@@ -76,8 +78,9 @@ Observed keys: `propertyID, reservationID, dateCreated, dateModified, status, gu
 startDate, endDate, adults, children, balance, sourceID, sourceName, thirdPartyIdentifier, allotmentBlockCode,
 groupCode, origin`. Items are returned verbatim.
 
-- Creation time is `dateCreated`, modification time `dateModified`. There are no `…UTC` variants, on the list or on
-  `getReservation`.
+- Creation time is `dateCreated`, modification time `dateModified`, both property-local (§1.3). `dateModifiedUTC` is
+  returned only by `getReservationsWithRateDetails` (the `get_reservation_rate_details` tool), not by this list nor by
+  `getReservation` ([spike of 2026-12-11](https://github.com/matesjara/xcale-backend/issues/2900#issuecomment-7610879046)).
 - **The list carries no deleted flag.** No `isDeleted` on any item, none on `getReservation`; `includeDeleted=true`
   is ignored. A cancellation is a `status` (`canceled`). A consumer must not infer a deletion from absence.
 - The list item carries no `total` and no `propertyCurrency` (`getReservation`, the single read, has `total`).
@@ -121,5 +124,5 @@ client sends (`src/providers/cloudbeds/client.ts`). The full record is the CTO's
 | `createdFrom` / `createdTo`                                                                                                                                      | silently ignored, unfiltered 2,991                                                               |
 | `includeDeleted=true`; `isDeleted` on any row                                                                                                                    | ignored; absent                                                                                  |
 
-**Not observed:** the time zone of the texts (§1.3); an OAuth token; a second property; how a deleted reservation
+**Not observed:** an OAuth token; a second property; how a deleted reservation
 behaves.

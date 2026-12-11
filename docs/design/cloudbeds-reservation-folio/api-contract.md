@@ -25,6 +25,7 @@ What is **not** in this contract, because it is already on `dev`: `list_reservat
 | `mcp_cloudbeds_get_reservation_folio` (tool, client POST to the Accounting host) | not built |
 | Descriptions of `list_reservations` and `get_reservation_rate_details` (§2)      | not built |
 | Manifest: `schemaVersion` and `providerVersion` move (§4)                        | not built |
+| Error code `PROVIDER_SCOPE_DENIED` in the closed set (§1.6)                      | not built |
 
 ## 1. `mcp_cloudbeds_get_reservation_folio`
 
@@ -84,11 +85,13 @@ One call per page to the Accounting API, until the last page:
   silently ignored by Cloudbeds and returns page 1 again — an endless loop of the same rows. `limit` is a body field;
   `pageSize`, `size` and `maxResults` are ignored.
 - **`limit: 100`** is Cloudbeds' default page size, sent explicitly so a page has a known bound. An unlimited call
-  returned a 19-row folio whole, with no token.
+  returned a 19-row folio whole, with no token. Correctness does not rest on the size: if Cloudbeds clamped `limit`
+  lower without saying so, paging would still reach the end. The build's QA run on live data reads with `limit: 100`
+  a folio of more than 100 rows if one exists, or else a multi-page read, and records what it saw.
 - **`includeTotal: true`** is what makes the response carry `totals`; without it `totals` is `null`.
 - `includeVoided` is not sent: voided rows are returned without it (observed), and the tool needs them.
-- **Page cap:** at most **50 pages** (5,000 rows) per call. A folio that still has a `nextPageToken` after page 50 is
-  an error (§1.6), never a partial folio. The observed folios run 1 to 19 rows.
+- **Page cap:** at most **50 pages** (5,000 rows at 100 per page) per call. A folio that still has a `nextPageToken`
+  after page 50 is an error (§1.6), never a truncated folio. The observed folios run 1 to 19 rows.
 - The client gets a JSON `POST` to the Accounting host, beside its existing `getV2` / `postPayments`
   (`src/providers/cloudbeds/client.ts`). The response is JSON directly — **no** v1.3 `{success, data}` envelope —
   and a failure is an HTTP status.
@@ -199,17 +202,17 @@ other value as it comes, for the consumer to judge.
 
 The typed tool result (ADR 0007). Every failure is an error result; **the tool never returns a partial folio**.
 
-| Case                                                                     | Code                     | Message (fact for the caller)                                                                                                                                                                                             |
-| :----------------------------------------------------------------------- | :----------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `reservationID` missing or empty                                         | `PROVIDER_INVALID_INPUT` | the zod message                                                                                                                                                                                                           |
-| HTTP 401                                                                 | `PROVIDER_AUTH_EXPIRED`  | `Cloudbeds folio failed (HTTP 401)` — a dead credential, as every tool                                                                                                                                                    |
-| HTTP 403                                                                 | **`PROVIDER_ERROR`**     | `This connection cannot read the folio (Cloudbeds answered 403): the credential lacks the payments and accounting permission (read:payment), or does not belong to this property.` plus Cloudbeds' detail when it has one |
-| HTTP 400                                                                 | `PROVIDER_ERROR`         | Cloudbeds' own message (e.g. a `sourceIdentifier` that matches nothing it accepts)                                                                                                                                        |
-| HTTP 429                                                                 | `PROVIDER_RATE_LIMITED`  | as the core maps it                                                                                                                                                                                                       |
-| HTTP 5xx, network, timeout                                               | `PROVIDER_UNAVAILABLE`   | as the core maps it                                                                                                                                                                                                       |
-| A 200 page that is not the shape of §1.4 (no `groups`, or `totals` null) | `PROVIDER_ERROR`         | `Cloudbeds folio returned an unexpected page (page N): <what was missing>`                                                                                                                                                |
-| A `nextPageToken` still present after page 50                            | `PROVIDER_ERROR`         | `Cloudbeds folio exceeds 50 pages; not read`                                                                                                                                                                              |
-| A `nextPageToken` equal to the one just sent                             | `PROVIDER_ERROR`         | `Cloudbeds folio returned the same page token twice; not read`                                                                                                                                                            |
+| Case                                                                     | Code                        | Message (fact for the caller)                                                                                                                                                                                             |
+| :----------------------------------------------------------------------- | :-------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `reservationID` missing or empty                                         | `PROVIDER_INVALID_INPUT`    | the zod message                                                                                                                                                                                                           |
+| HTTP 401                                                                 | `PROVIDER_AUTH_EXPIRED`     | `Cloudbeds folio failed (HTTP 401)` — a dead credential, as every tool                                                                                                                                                    |
+| HTTP 403                                                                 | **`PROVIDER_SCOPE_DENIED`** | `This connection cannot read the folio (Cloudbeds answered 403): the credential lacks the payments and accounting permission (read:payment), or does not belong to this property.` plus Cloudbeds' detail when it has one |
+| HTTP 400                                                                 | `PROVIDER_ERROR`            | Cloudbeds' own message (e.g. a `sourceIdentifier` that matches nothing it accepts)                                                                                                                                        |
+| HTTP 429                                                                 | `PROVIDER_RATE_LIMITED`     | as the core maps it                                                                                                                                                                                                       |
+| HTTP 5xx, network, timeout                                               | `PROVIDER_UNAVAILABLE`      | as the core maps it                                                                                                                                                                                                       |
+| A 200 page that is not the shape of §1.4 (no `groups`, or `totals` null) | `PROVIDER_ERROR`            | `Cloudbeds folio returned an unexpected page (page N): <what was missing>`                                                                                                                                                |
+| A `nextPageToken` still present after page 50                            | `PROVIDER_ERROR`            | `Cloudbeds folio exceeds 50 pages; not read`                                                                                                                                                                              |
+| A `nextPageToken` equal to the one just sent                             | `PROVIDER_ERROR`            | `Cloudbeds folio returned the same page token twice; not read`                                                                                                                                                            |
 
 **Why a 403 is not `AUTH_EXPIRED` here.** The core maps every 403 to `AUTH_EXPIRED`, which flips the connection to
 expired and asks the hotel to reconnect (`core/http.ts`). On this endpoint a 403 means this one permission is missing:
@@ -217,6 +220,20 @@ the same credential reads reservations, guests and rates. Reconnecting the same 
 to tick payments when it mints its key (or re-consent, on OAuth). So the folio's 403 is a fact about this tool, as the
 partner-only refusal already is (`classifyTransportFailure`, `tools.ts`). A credential that is truly revoked fails
 every other tool with `AUTH_EXPIRED`, and the consumer's sweep calls `list_reservations` before the folio.
+
+**`PROVIDER_SCOPE_DENIED` — a new code in the closed set** (`src/core/errors.ts`, `CONTEXT.md`), added additively
+(ADR 0007): _the credential is valid, but lacks the permission this tool needs; reconnecting the same way does not
+grant it — whoever owns the credential has to grant that permission._ No code in the set says this today:
+`PROVIDER_AUTH_EXPIRED` asks for a reconnect and `PROVIDER_ERROR` says nothing a caller can act on. It is provider
+knowledge with no consumer concept in it, so any provider can return it for the same fact. **A consumer reads the code,
+never the message text**: the message is for a person and may change. A consumer that does not know the code yet
+treats it as any unknown failure (the typed result's code is a string), so adding it breaks nobody. This change
+reaches `src/core`, so its build escalates to a person under the repo's pipeline rules (ADR 0017).
+
+**The page cap** (`PROVIDER_ERROR`, `Cloudbeds folio exceeds 50 pages; not read`) means the folio was not read, so a
+consumer treats it as unknown: it never truncates the folio and never acts on part of it. Every non-`ok` result of this
+tool means the same — no folio — so a consumer needs no code other than `PROVIDER_SCOPE_DENIED` to tell the cases it
+must act on apart.
 
 **What is not an error.** A folio with VOIDED rows, `totalCredit > totalDebit` (an overpayment), a currency the
 consumer does not expect, a non-null `foreignCurrencyTotals`, more than one group or `folioId`, a non-null
@@ -446,7 +463,7 @@ VOIDED rows (`9003`, `9004`) net to zero and are outside both.
 ```json
 {
   "ok": false,
-  "code": "PROVIDER_ERROR",
+  "code": "PROVIDER_SCOPE_DENIED",
   "message": "This connection cannot read the folio (Cloudbeds answered 403): the credential lacks the payments and accounting permission (read:payment), or does not belong to this property. ACCESS_DENIED"
 }
 ```
@@ -494,6 +511,10 @@ Description lines to add:
 - `get_reservation_rate_details`: _"The row carries dateModified (property-local) and dateModifiedUTC (the same moment
   in UTC)."_
 
+**How a consumer gets `dateModifiedUTC` for a list row:** one `get_reservation_rate_details` call for that
+reservation. A consumer that needs it at a particular moment (for example, the first time it sees a reservation as
+`checked_out`) makes that one call then and keeps the value; the cost is one call per reservation it reads this way.
+
 ## 3. Consumer notes
 
 What a consumer must know to use the folio correctly. The consumer's own design is
@@ -522,10 +543,11 @@ What a consumer must know to use the folio correctly. The consumer's own design 
 
 ## 4. Compatibility
 
-Additive only (ADR 0001): a new tool and two longer descriptions. `tools/list` changes, so the manifest's
+Additive only (ADR 0001, ADR 0007): a new tool, two longer descriptions and one new error code. `tools/list` changes, so the manifest's
 `schemaVersion` moves to the build date and `providerVersion` steps from `0.16.5`. `read:payment` is already
 registered and already required by `get_payment_options`, so the OAuth authorize URL, the App Details registration
-and existing connections do not move. To reverse before a consumer reads it: remove the tool and the two lines.
+and existing connections do not move. To reverse before a consumer reads it: remove the tool, the two lines and the
+code.
 
 ## 5. Out of scope
 
@@ -564,6 +586,7 @@ works).
 
 **Not observed:** a key without `read:payment` (the 403 of §1.6 is the status Cloudbeds gives a denied credential on
 this host; its exact body for a missing scope was not seen); the Accounting API on an OAuth token (the test property's
-connection is expired); routed, multi-folio or foreign-currency folios. These are why §1.6 returns a fact and §3 lists
+connection is expired); a page of more than 3 rows with `limit` sent (the build's QA run reads one with `limit: 100`,
+§1.3); routed, multi-folio or foreign-currency folios. These are why §1.6 returns a fact and §3 lists
 what a consumer should treat as unknown. Before any OAuth hotel reads a folio, the consumer's design holds a release
 gate on observing the OAuth path.
