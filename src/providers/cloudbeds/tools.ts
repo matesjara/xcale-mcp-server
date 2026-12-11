@@ -78,6 +78,14 @@ function classifyEnvelopeFailure(message: string | undefined): ProviderErrorCode
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
+ * A naive datetime as Cloudbeds' own rows write it (`dateCreated`, `dateModified`): a space, no zone,
+ * no `T`, no offset. A bare date is refused on purpose: Cloudbeds reads it as midnight and silently
+ * drops the whole end day (xcale-mcp-server#243 spike); `T…Z` answers 200 + success:false.
+ */
+const NAIVE_DATETIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+const naiveDatetime = z.string().regex(NAIVE_DATETIME, 'must be YYYY-MM-DD HH:MM:SS');
+
+/**
  * A deprecated `checkedOut*` alias was a free string on the contract, so it stays one. Cloudbeds
  * answers a datetime with success:false, so a value that starts with a date is trimmed to it;
  * anything else goes through as-is and Cloudbeds' envelope error surfaces as before.
@@ -437,7 +445,15 @@ export function buildCloudbedsTools(
         '(checkInFrom/checkInTo), in-house (status=checked_in), and departed ' +
         '(checkOutFrom/checkOutTo with status=checked_out). checkOutFrom/checkOutTo are dates ' +
         "(YYYY-MM-DD) that filter on the reservation's scheduled check-out date, inclusive at " +
-        'both ends. checkedOutFrom/checkedOutTo are deprecated aliases of them.',
+        'both ends. checkedOutFrom/checkedOutTo are deprecated aliases of them. ' +
+        'To find reservations by when they were made use resultsFrom/resultsTo (creation window, ' +
+        "matched on each row's dateCreated); by when they last changed use modifiedFrom/modifiedTo " +
+        "(modification window, matched on the row's dateModified). All four are 'YYYY-MM-DD " +
+        "HH:MM:SS' (a space, no zone, no T, no offset; a date alone is refused), inclusive at both " +
+        "ends to the second, in the same frame as the row's own dateCreated/dateModified text, so " +
+        'compare them as text and never convert to UTC. They combine with each other and with ' +
+        'status and the check-in/out filters. The list carries no deleted flag: a cancellation ' +
+        'is status=canceled.',
       input: z.object({
         status: z.string().optional(),
         checkInFrom: z.string().optional(),
@@ -477,6 +493,22 @@ export function buildCloudbedsTools(
           .describe(
             'Deprecated alias of checkOutTo; checkOutTo wins when both are given. A datetime is trimmed to its date.',
           ),
+        // Creation and modification windows, under Cloudbeds' own names (observed, #243). NOT
+        // `createdFrom`/`createdTo`: those are not parameters and Cloudbeds silently ignores them.
+        resultsFrom: naiveDatetime
+          .optional()
+          .describe("Creation window start, 'YYYY-MM-DD HH:MM:SS', on dateCreated (inclusive)."),
+        resultsTo: naiveDatetime
+          .optional()
+          .describe("Creation window end, 'YYYY-MM-DD HH:MM:SS', on dateCreated (inclusive)."),
+        modifiedFrom: naiveDatetime
+          .optional()
+          .describe(
+            "Modification window start, 'YYYY-MM-DD HH:MM:SS', on dateModified (inclusive).",
+          ),
+        modifiedTo: naiveDatetime
+          .optional()
+          .describe("Modification window end, 'YYYY-MM-DD HH:MM:SS', on dateModified (inclusive)."),
         // External-reference filters — how a consumer reconciles a booking it created. Each
         // reservation in the response also carries `thirdPartyIdentifier` verbatim, so a consumer can
         // reconcile either server-side (this filter) or client-side over a bounded window.
@@ -501,6 +533,10 @@ export function buildCloudbedsTools(
           checkInTo: args.checkInTo,
           checkOutFrom: args.checkOutFrom ?? aliasDate(args.checkedOutFrom),
           checkOutTo: args.checkOutTo ?? aliasDate(args.checkedOutTo),
+          resultsFrom: args.resultsFrom,
+          resultsTo: args.resultsTo,
+          modifiedFrom: args.modifiedFrom,
+          modifiedTo: args.modifiedTo,
           sourceReservationId: args.sourceReservationId,
           sourceId: args.sourceId,
         });

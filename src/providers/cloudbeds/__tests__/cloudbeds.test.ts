@@ -633,6 +633,103 @@ describe('cloudbeds provider', () => {
     expect(qs.has('checkedOutTo')).toBe(false);
   });
 
+  // L4 of xcale-backend#4941 (matesjara/xcale-mcp-server#243). Wire names, format and inclusivity
+  // were observed through our caller in the CTO's spike on the issue (2026-12-10).
+  describe('list_reservations — creation and modification windows', () => {
+    async function call(
+      args: Record<string, unknown>,
+      body: unknown = { success: true, data: [], total: 0 },
+    ) {
+      const seen: { url: string; headers: Record<string, string> }[] = [];
+      const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
+        seen.push({
+          url: url.toString(),
+          headers: (init?.headers ?? {}) as Record<string, string>,
+        });
+        return new Response(JSON.stringify(body), { status: 200 });
+      }) as FetchLike;
+      const r = await createCloudbedsProvider({ fetchImpl }).callTool(
+        'mcp_cloudbeds_list_reservations',
+        { page: 1, pageSize: 10, ...args },
+        ctx({ propertyID: 'PROP1' }),
+      );
+      return { r, seen };
+    }
+
+    it('passes resultsFrom/resultsTo to getReservations exactly as given', async () => {
+      const { r, seen } = await call({
+        resultsFrom: '2026-12-01 00:00:00',
+        resultsTo: '2026-12-05 23:59:59',
+      });
+      expect(r.kind).toBe('success');
+      const qs = new URL(seen[0]!.url).searchParams;
+      expect(qs.get('resultsFrom')).toBe('2026-12-01 00:00:00');
+      expect(qs.get('resultsTo')).toBe('2026-12-05 23:59:59');
+      expect(qs.has('createdFrom')).toBe(false);
+      expect(qs.has('createdTo')).toBe(false);
+    });
+
+    it('passes modifiedFrom/modifiedTo to getReservations exactly as given, combined with status', async () => {
+      const { seen } = await call({
+        modifiedFrom: '2026-12-01 00:00:00',
+        modifiedTo: '2026-12-05 23:59:59',
+        status: 'canceled',
+      });
+      const qs = new URL(seen[0]!.url).searchParams;
+      expect(qs.get('modifiedFrom')).toBe('2026-12-01 00:00:00');
+      expect(qs.get('modifiedTo')).toBe('2026-12-05 23:59:59');
+      expect(qs.get('status')).toBe('canceled');
+    });
+
+    it.each([
+      ['resultsFrom', '2026-12-01'],
+      ['resultsTo', '2026-12-05T23:59:59Z'],
+      ['modifiedFrom', '2026-12-01T00:00:00'],
+      ['modifiedTo', '2026-12-05 23:59:59-05:00'],
+      ['resultsFrom', 'garbage'],
+    ])('refuses %s=%j by its schema and never reaches Cloudbeds', async (key, value) => {
+      const { r, seen } = await call({ [key]: value });
+      expect(r).toMatchObject({ kind: 'error', code: ProviderErrorCode.INVALID_INPUT });
+      expect(seen).toHaveLength(0);
+    });
+
+    it('returns a success:false envelope as an error, never as an empty list', async () => {
+      const { r } = await call(
+        { resultsFrom: '2026-12-01 00:00:00' },
+        { success: false, message: 'Parameter resultsFrom is not a valid datetime' },
+      );
+      expect(r).toMatchObject({
+        kind: 'error',
+        code: ProviderErrorCode.PROVIDER_ERROR,
+        message: 'Parameter resultsFrom is not a valid datetime',
+      });
+    });
+
+    it('carries only the caller\u2019s own credential and property', async () => {
+      const { seen } = await call({ modifiedFrom: '2026-12-01 00:00:00' });
+      expect(seen).toHaveLength(1);
+      const auth = JSON.stringify(seen[0]!.headers);
+      expect(auth).toContain('tok');
+      expect(new URL(seen[0]!.url).searchParams.get('propertyID')).toBe('PROP1');
+      expect(new URL(seen[0]!.url).origin).toBe('https://hotels.cloudbeds.com');
+    });
+
+    it('says what the windows are for, the exact format and that there is no deleted flag', () => {
+      const tool = createCloudbedsProvider({ fetchImpl: fakeFetch({}) })
+        .listTools()
+        .find((t) => t.name === 'mcp_cloudbeds_list_reservations');
+      for (const s of [
+        'resultsFrom',
+        'modifiedFrom',
+        'YYYY-MM-DD HH:MM:SS',
+        'dateCreated',
+        'dateModified',
+        'deleted',
+      ])
+        expect(tool?.description).toContain(s);
+    });
+  });
+
   it('list_reservations maps the deprecated checkedOutFrom/checkedOutTo aliases to checkOutFrom/checkOutTo', async () => {
     let calledUrl = '';
     const capturingFetch = (async (url: string | URL) => {
