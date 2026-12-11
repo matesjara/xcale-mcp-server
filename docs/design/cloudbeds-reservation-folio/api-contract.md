@@ -20,12 +20,13 @@ What is **not** in this contract, because it is already on `dev`: `list_reservat
 
 ## 0. Implementation status
 
-| Piece                                                                            | Status    |
-| :------------------------------------------------------------------------------- | :-------- |
-| `mcp_cloudbeds_get_reservation_folio` (tool, client POST to the Accounting host) | not built |
-| Descriptions of `list_reservations` and `get_reservation_rate_details` (§2)      | not built |
-| Manifest: `schemaVersion` and `providerVersion` move (§4)                        | not built |
-| Error code `PROVIDER_SCOPE_DENIED` in the closed set (§1.6)                      | not built |
+| Piece                                                                                     | Status      |
+| :---------------------------------------------------------------------------------------- | :---------- |
+| `mcp_cloudbeds_get_reservation_folio` (tool, client POST to the Accounting host)          | not built   |
+| Descriptions of `list_reservations` and `get_reservation_rate_details` (§2)               | not built   |
+| Manifest: `schemaVersion` and `providerVersion` move (§4)                                 | not built   |
+| Error code `PROVIDER_SCOPE_DENIED` in the closed set (§1.6)                               | not built   |
+| ADR (unnumbered): the closed error set gains `PROVIDER_SCOPE_DENIED` (ADR 0007, additive) | not written |
 
 ## 1. `mcp_cloudbeds_get_reservation_folio`
 
@@ -45,8 +46,8 @@ What is **not** in this contract, because it is already on `dev`: `list_reservat
 > the folio's totals, read from Cloudbeds' accounting ledger. Use it to see what a stay was charged and paid, line by
 > line. Charges are positive amounts and payments negative. A voided charge or payment appears as two rows marked
 > `voided` (the original and its reversal) that cancel out; the totals already leave them out. `totals` is the whole
-> folio. Pass the reservationID that list_reservations or get_reservation returns. Guest and staff details are not
-> included; use get_reservation or get_guest for those.
+> folio. Pass the reservationID that list_reservations or get_reservation returns. Each row comes as Cloudbeds sends
+> it.
 
 ### 1.2 Input
 
@@ -126,16 +127,12 @@ interface ICloudbedsFolioPage {
 - Rows are concatenated across every page and every group, in the order received, each tagged with the group it came
   under.
 
-**Each row is forwarded field by field from an allowlist.** Cloudbeds' rows also carry guest, user (staff) and room
-fields; those are never forwarded, and neither is any field Cloudbeds adds later. The allowlist is exactly:
-
-`id, amount, currency, currencyScale, description, quantity, transactionType, internalTransactionCode,
-internalCodeGroup, customTransactionCode, generalLedgerCustomCode, transactionDatetime,
-transactionDatetimePropertyTime, serviceDate, sourceId, sourceIdentifier, sourceKind, folioId, posted, state,
-readOnly, checkinDate, checkoutDate, reservationStatus, paymentDetails, allocatedPayments, routingContext, locked,
-lockedByFiscalDocuments, parentId, rootId, originId`
-
-A field in the allowlist that a row does not carry is returned as `null`, never dropped and never defaulted.
+**Each row is forwarded verbatim** — every field Cloudbeds sends, including its guest, user (staff) and room fields
+and any field it adds later — with two tags added: `group` and `voided` (§1.5). Nothing is renamed, defaulted or
+dropped from a row; the only thing the tool leaves out of the response is `groups.*.totals`, because it is per page and
+wrong for the folio. This is the provider's convention for reads (fidelity over unification, ADR 0009). Who may see a
+guest's data is the consumer's to decide, through the tool's `identityPolicy` and `audience`; a consumer that keeps
+guest data out of something it builds from the folio does so on its side.
 
 ### 1.5 Output
 
@@ -159,39 +156,43 @@ export interface IFolioTotals {
 export interface IFolioTransaction {
   group: string; // the `groups.<name>` key the row came under; "default" on every folio observed
   voided: boolean; // true exactly when state === "VOIDED"
-  // ── the allowlisted Cloudbeds fields, verbatim ──
-  id: string | number | null;
-  amount: number | null; // charge > 0, payment < 0
-  currency: string | null;
-  currencyScale: number | null;
-  description: string | null;
-  quantity: number | null;
-  transactionType: string | null; // e.g. "payment" for a payment row; other values verbatim
-  internalTransactionCode: string | null;
-  internalCodeGroup: string | null; // e.g. "PAYMENT"
-  customTransactionCode: string | null;
-  generalLedgerCustomCode: string | null;
-  transactionDatetime: string | null; // ISO 8601, as Cloudbeds sends it
-  transactionDatetimePropertyTime: string | null; // ISO 8601 with the property's offset (e.g. "-05:00")
-  serviceDate: string | null; // YYYY-MM-DD, property calendar
-  sourceId: number | null; // Cloudbeds' numeric reservation id
-  sourceIdentifier: string | null; // the alphanumeric reservationID
-  sourceKind: string | null; // "RESERVATION"
-  folioId: string | number | null;
-  posted: boolean | null; // false only seen on stays not yet checked out (future nights)
-  state: 'VOIDED' | string | null; // null or "VOIDED" on every row observed; any other value verbatim
-  readOnly: boolean | null;
-  checkinDate: string | null; // YYYY-MM-DD
-  checkoutDate: string | null; // YYYY-MM-DD — the reservation's CURRENT end date, not when the guest left
-  reservationStatus: string | null;
-  paymentDetails: unknown | null; // verbatim
-  allocatedPayments: unknown | null; // verbatim
-  routingContext: unknown | null; // null on every row observed
-  locked: boolean | null;
-  lockedByFiscalDocuments: boolean | null;
-  parentId: string | number | null; // links a tax row to its charge
-  rootId: string | number | null;
-  originId: string | number | null; // the source object's id — NOT a link to a voided row
+  // ── Cloudbeds' fields, verbatim. The ones below were observed and are typed as seen; a field Cloudbeds
+  //    omits on a row is absent, not null. ──
+  id?: string | number;
+  amount?: number; // charge > 0, payment < 0
+  currency?: string;
+  currencyScale?: number;
+  description?: string | null;
+  quantity?: number | null;
+  transactionType?: string | null; // e.g. "payment" for a payment row; other values verbatim
+  internalTransactionCode?: string | null;
+  internalCodeGroup?: string | null; // e.g. "PAYMENT"
+  customTransactionCode?: string | null;
+  generalLedgerCustomCode?: string | null;
+  transactionDatetime?: string | null; // ISO 8601, as Cloudbeds sends it
+  transactionDatetimePropertyTime?: string | null; // ISO 8601 with the property's offset (e.g. "-05:00")
+  serviceDate?: string | null; // YYYY-MM-DD, property calendar
+  sourceId?: number | null; // Cloudbeds' numeric reservation id
+  sourceIdentifier?: string | null; // the alphanumeric reservationID
+  sourceKind?: string | null; // "RESERVATION"
+  folioId?: string | number | null;
+  posted?: boolean | null; // false only seen on stays not yet checked out (future nights)
+  state?: 'VOIDED' | string | null; // null or "VOIDED" on every row observed; any other value verbatim
+  readOnly?: boolean | null;
+  checkinDate?: string | null; // YYYY-MM-DD
+  checkoutDate?: string | null; // YYYY-MM-DD — the reservation's CURRENT end date, not when the guest left
+  reservationStatus?: string | null;
+  paymentDetails?: unknown; // verbatim
+  allocatedPayments?: unknown; // verbatim
+  routingContext?: unknown; // null on every row observed
+  locked?: boolean | null;
+  lockedByFiscalDocuments?: boolean | null;
+  parentId?: string | number | null; // links a tax row to its charge
+  rootId?: string | number | null;
+  originId?: string | number | null; // the source object's id — NOT a link to a voided row
+  // Every other field Cloudbeds sends on the row (its guest, user and room fields among them, whose names the
+  // spikes did not record), verbatim. A consumer reads the typed fields above and does not depend on these.
+  [field: string]: unknown;
 }
 ```
 
@@ -207,7 +208,7 @@ The typed tool result (ADR 0007). Every failure is an error result; **the tool n
 | `reservationID` missing or empty                                         | `PROVIDER_INVALID_INPUT`    | the zod message                                                                                                                                                                                                           |
 | HTTP 401                                                                 | `PROVIDER_AUTH_EXPIRED`     | `Cloudbeds folio failed (HTTP 401)` — a dead credential, as every tool                                                                                                                                                    |
 | HTTP 403                                                                 | **`PROVIDER_SCOPE_DENIED`** | `This connection cannot read the folio (Cloudbeds answered 403): the credential lacks the payments and accounting permission (read:payment), or does not belong to this property.` plus Cloudbeds' detail when it has one |
-| HTTP 400                                                                 | `PROVIDER_ERROR`            | Cloudbeds' own message (e.g. a `sourceIdentifier` that matches nothing it accepts)                                                                                                                                        |
+| HTTP 400                                                                 | `PROVIDER_INVALID_INPUT`    | Cloudbeds' own message (e.g. a `sourceIdentifier` it cannot parse), as the core maps a 400 (`src/core/http.ts`)                                                                                                           |
 | HTTP 429                                                                 | `PROVIDER_RATE_LIMITED`     | as the core maps it                                                                                                                                                                                                       |
 | HTTP 5xx, network, timeout                                               | `PROVIDER_UNAVAILABLE`      | as the core maps it                                                                                                                                                                                                       |
 | A 200 page that is not the shape of §1.4 (no `groups`, or `totals` null) | `PROVIDER_ERROR`            | `Cloudbeds folio returned an unexpected page (page N): <what was missing>`                                                                                                                                                |
@@ -505,8 +506,8 @@ descriptions, so a caller knows which one gives an absolute time.
 
 Description lines to add:
 
-- `list_reservations`: _"Each row's dateModified is the property's local time of its last change (a checkout sets it,
-  and so does any later edit). This list carries no dateModifiedUTC; get_reservation_rate_details returns it for one
+- `list_reservations`: _"Each row's dateModified is the property's local time of its last change (a checkout normally
+  sets it, and so does any later edit). This list carries no dateModifiedUTC; get_reservation_rate_details returns it for one
   reservation."_
 - `get_reservation_rate_details`: _"The row carries dateModified (property-local) and dateModifiedUTC (the same moment
   in UTC)."_
@@ -543,8 +544,11 @@ What a consumer must know to use the folio correctly. The consumer's own design 
 
 ## 4. Compatibility
 
-Additive only (ADR 0001, ADR 0007): a new tool, two longer descriptions and one new error code. `tools/list` changes, so the manifest's
-`schemaVersion` moves to the build date and `providerVersion` steps from `0.16.5`. `read:payment` is already
+Additive only (ADR 0001, ADR 0007): a new tool, two longer descriptions and one new error code. `tools/list` changes,
+so the manifest's `schemaVersion` moves to the build date and `providerVersion` steps from `0.16.5`. The consumer
+keys its `tools/list` cache on `schemaVersion`, so the new value must differ from the one on `dev`: if the build lands
+on the date already there (`2026-12-11` today), it takes that date with a same-day suffix, `2026-12-11.2` (the field is
+a free string; a later same-day bump goes to `.3`). `read:payment` is already
 registered and already required by `get_payment_options`, so the OAuth authorize URL, the App Details registration
 and existing connections do not move. To reverse before a consumer reads it: remove the tool, the two lines and the
 code.
@@ -584,8 +588,10 @@ of 1100, `includeVoided` a default of `true`, and `read:payment` as its scope; t
 observed, which differs from that reference in one place (it lists `sourceId` as required; `sourceIdentifier` alone
 works).
 
-**Not observed:** a key without `read:payment` (the 403 of §1.6 is the status Cloudbeds gives a denied credential on
-this host; its exact body for a missing scope was not seen); the Accounting API on an OAuth token (the test property's
+**Not observed:** a key without `read:payment` — the 403 of §1.6 is the status Cloudbeds gave a credential denied on
+this host (another property's id), and **its body for a missing scope was not seen**, which is why the tool maps the
+status and never reads the body to decide the code; the QA of the OAuth release gate (a key or token without
+`read:payment`) reads one and records it; the Accounting API on an OAuth token (the test property's
 connection is expired); a page of more than 3 rows with `limit` sent (the build's QA run reads one with `limit: 100`,
 §1.3); routed, multi-folio or foreign-currency folios. These are why §1.6 returns a fact and §3 lists
 what a consumer should treat as unknown. Before any OAuth hotel reads a folio, the consumer's design holds a release

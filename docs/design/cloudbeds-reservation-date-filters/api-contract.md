@@ -3,7 +3,7 @@
 > Last modified: 2026-12-11
 > Consumer: matesjara/xcale-backend#5727 (L5c), its contract §9.1 (`docs/design/tenant-results-dashboard/api-contract.md`)
 > Leaf: matesjara/xcale-mcp-server#243 (L4 of matesjara/xcale-backend#4941) · CTO decision: 2026-12-10, on the issue
-> Status: in build
+> Status: built (#250)
 
 `mcp_cloudbeds_list_reservations` can list reservations by when they were created and by when they were last
 modified. Two optional pairs are added under Cloudbeds' own names and handed to `getReservations` as given. The
