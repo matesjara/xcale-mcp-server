@@ -69,9 +69,19 @@ redacted like the token) or any consumer/tenant identity — it carries provider
 
 **`PROVIDER_AUTH_EXPIRED`** — the typed, machine-readable code returned in a `tools/call` result
 with `isError: true` (in `structuredContent`) when a reconnect would fix the failure — a revoked or
-expired credential; a 401/403 a reconnect cannot fix is `PROVIDER_ERROR`. The backend maps
+expired credential; a missing permission the tool needs is `PROVIDER_SCOPE_DENIED`, and any other
+401/403 a reconnect cannot fix is `PROVIDER_ERROR`. The backend maps
 this code → Rail A's `markConnectionAuthFailure()` → reconnect prompt. _Avoid_: signalling
 expiry as a JSON-RPC protocol error (rejected — it's a tool-execution failure, not protocol).
+
+**`PROVIDER_SCOPE_DENIED`** — the typed code for a credential that is valid but lacks the permission
+a tool needs; reconnecting the same way does not grant it — whoever owns the credential has to grant
+that permission. It is provider knowledge with no consumer concept in it, so any provider may return it
+for the same fact, and a provider maps it from the status of an endpoint whose 403 is known to mean a
+permission, never by reading message text. A consumer reads the code, never the message. The core's
+generic 401/403 → `PROVIDER_AUTH_EXPIRED` mapping is unchanged. _Avoid_: `PROVIDER_AUTH_EXPIRED` for it
+(a reconnect loop), `PROVIDER_ERROR` (nothing a caller can act on).
+See [the ADR](docs/adr/provider-scope-denied-error-code.md).
 
 **`ProviderCallContext.metadata`** — an opaque `Record<string, unknown>` channel for
 provider-scoped data an adapter needs beyond the token (e.g. `accountKey`, `storeDomain`). Carried
@@ -148,7 +158,8 @@ carries the grant (Cloudbeds' does not — observed); treating the consumer's st
 of a grant (it is a copy of the request; it is merely correct under binary consent).
 
 **`ProviderErrorCode`** — the closed, `as const` set of error codes on the `ToolResult` error
-variant (`PROVIDER_AUTH_EXPIRED`, `PROVIDER_RATE_LIMITED`, …); evolves additively only. _Avoid_:
+variant (`PROVIDER_AUTH_EXPIRED`, `PROVIDER_RATE_LIMITED`, `PROVIDER_SCOPE_DENIED`, …); evolves additively only
+([ADR](docs/adr/provider-scope-denied-error-code.md) for the latest addition). _Avoid_:
 free-form error strings.
 
 **Error-ownership boundary (invariant)** — a `ProviderErrorCode` (and any `ToolResult`) is emitted

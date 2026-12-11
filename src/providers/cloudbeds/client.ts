@@ -98,6 +98,19 @@ export interface CloudbedsClient {
     /** Query parameters; `undefined` values are dropped, so an empty call stays the bare path. */
     query?: Record<string, string | number | undefined>,
   ): Promise<RequestResult>;
+  /**
+   * JSON `POST` to a **PMS v2.0 / Accounting** microservice (e.g.
+   * `['accounting', 'v1.0', 'folios', 'transactions']`) — the twin of `getV2`. Segments are
+   * percent-encoded onto `api.cloudbeds.com` (a fixed host, independent of the v1.3 `baseUrl`);
+   * `headers` (the caller passes `X-Property-ID`) ride beside the JSON content-type; `body` is
+   * `JSON.stringify`'d. The response is JSON directly — read `res.ok`/`res.data`, never `unwrap()`.
+   */
+  postV2(
+    segments: readonly string[],
+    request: AuthedRequest,
+    body: Record<string, unknown>,
+    headers: Record<string, string>,
+  ): Promise<RequestResult>;
 }
 
 /**
@@ -203,6 +216,14 @@ export function createCloudbedsClient(deps: CloudbedsClientDeps = {}): Cloudbeds
         method: 'GET',
         url: `${V2_BASE_URL}/${v2Path(segments)}${search ? `?${search}` : ''}`,
         headers: { ...headers },
+      });
+    },
+    postV2(segments, request, body, headers) {
+      return request({
+        method: 'POST',
+        url: `${V2_BASE_URL}/${v2Path(segments)}`,
+        headers: { 'content-type': 'application/json', ...headers },
+        body: JSON.stringify(body),
       });
     },
   };
