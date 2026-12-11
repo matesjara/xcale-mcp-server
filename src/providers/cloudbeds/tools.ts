@@ -143,7 +143,7 @@ function classifyTransportFailure(res: Extract<RequestResult, { ok: false }>): {
  */
 const MAX_DETAIL = 300;
 
-function providerDetail(body: string): string | undefined {
+export function providerDetail(body: string): string | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);
