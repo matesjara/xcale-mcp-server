@@ -75,4 +75,26 @@ describe('cloudbeds payments client (v2 path)', () => {
     await client.getPayments(['pay-by-link', 'x'], request, { 'X-Property-Id': 'P' });
     expect(seen[0]!.url).toBe('https://api.cloudbeds.com/payments/v2/pay-by-link/x');
   });
+
+  it('postV2 POSTs JSON to the api.cloudbeds.com host with the caller headers, segments encoded', async () => {
+    const client = createCloudbedsClient({ baseUrl: 'https://override.example/api/v1.3' });
+    const { seen, request } = captureSpec();
+    await client.postV2(
+      ['accounting', 'v1.0', 'folios', 'transactions'],
+      request,
+      { sourceIdentifier: 'ABC', limit: 100 },
+      { 'X-Property-ID': 'PROP1' },
+    );
+    await client.postV2(['a/b', '../x?y=1'], request, {}, {});
+    const spec = seen[0]!;
+    expect(spec.method).toBe('POST');
+    // Fixed host: independent of the v1.3 baseUrl override.
+    expect(spec.url).toBe('https://api.cloudbeds.com/accounting/v1.0/folios/transactions');
+    expect(spec.headers?.['content-type']).toBe('application/json');
+    expect(spec.headers?.['X-Property-ID']).toBe('PROP1');
+    expect(typeof spec.body).toBe('string');
+    expect(JSON.parse(spec.body as string)).toEqual({ sourceIdentifier: 'ABC', limit: 100 });
+    // Every dynamic segment is percent-encoded: a value selects a name, never another endpoint.
+    expect(seen[1]!.url).toBe('https://api.cloudbeds.com/a%2Fb/..%2Fx%3Fy%3D1');
+  });
 });
