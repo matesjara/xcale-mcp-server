@@ -75,8 +75,12 @@ export const cloudbedsManifest: ProviderManifest = {
   // `checkOutFrom` / `checkOutTo` (dates, scheduled check-out, inclusive) and sends it to Cloudbeds
   // under those names; `checkedOutFrom` / `checkedOutTo` stay as deprecated aliases for one release.
   // The input schema moved, so a warm `tools/list` cache must drop the old one.
-  schemaVersion: '2026-12-10',
-  providerVersion: '0.16.4',
+  // Bumped again (xcale-mcp-server#243): `list_reservations` takes a creation window
+  // (`resultsFrom` / `resultsTo`) and a modification window (`modifiedFrom` / `modifiedTo`), each a
+  // naive `YYYY-MM-DD HH:MM:SS`; the input schema and the description moved, so a warm `tools/list`
+  // cache must drop the old ones. `providerVersion` moves to 0.16.5 with it.
+  schemaVersion: '2026-12-11',
+  providerVersion: '0.16.5',
   logoUrl: '/assets/cloudbeds.svg',
   capabilities: { pagination: true },
   // A Cloudbeds token is scoped to its property; discover the propertyID via getHotels instead of
