@@ -8,6 +8,7 @@ import { isRealDate, resolveHorizon, shapeRoomCalendars } from './availability-c
 import { WEEKDAYS_IN_DATA_NOTE, weekdayNote, weekdaysFrom } from './weekday';
 import type { CloudbedsClient } from './client';
 import type { CloudbedsContext } from './context';
+import { readFolio } from './folio';
 import { SLUG } from './manifest';
 
 type Unwrapped =
@@ -453,7 +454,9 @@ export function buildCloudbedsTools(
         "ends to the second, in the same frame as the row's own dateCreated/dateModified text, so " +
         'compare them as text and never convert to UTC. They combine with each other and with ' +
         'status and the check-in/out filters. The list carries no deleted flag: a cancellation ' +
-        'is status=canceled.',
+        "is status=canceled. Each row's dateModified is the property's local time of its last " +
+        'change (a checkout normally sets it, and so does any later edit). This list carries no ' +
+        'dateModifiedUTC; get_reservation_rate_details returns it for one reservation.',
       input: z.object({
         status: z.string().optional(),
         checkInFrom: z.string().optional(),
@@ -602,7 +605,8 @@ export function buildCloudbedsTools(
         'subReservationID, roomTypeID and name, rateID and rate name, adults, children, check-in and ' +
         'check-out, and the per-night rates. get_reservation does not return the rate; use this when ' +
         'the rate each room was booked at matters (e.g. before rewriting rooms[] with ' +
-        'modify_reservation). Returns the provider list verbatim — at most the one reservation.',
+        'modify_reservation). Returns the provider list verbatim — at most the one reservation. ' +
+        'The row carries dateModified (property-local) and dateModifiedUTC (the same moment in UTC).',
       input: z.object({ reservationID: z.string().min(1) }).strict(),
       handler: async (args, ctx) => {
         const res = await client.get('getReservationsWithRateDetails', ctx.request, {
@@ -612,6 +616,36 @@ export function buildCloudbedsTools(
         const u = unwrap(res, 'getReservationsWithRateDetails');
         return u.ok ? ok(u.data) : err(u.code, u.message);
       },
+    }),
+
+    // The folio: every transaction of one reservation's ledger, read from Cloudbeds' Accounting API
+    // v1.0 to its last page (folio.ts). Operator: it reads a guest's charges and payments. `readOnly`
+    // although the one call it makes is a POST — the POST only carries the search filter; it writes
+    // nothing. `read:payment` is already registered (and required by get_payment_options).
+    tool({
+      name: `mcp_${SLUG}_get_reservation_folio`,
+      audience: 'operator',
+      identityPolicy: {
+        mode: 'subject-bound',
+        identityFields: [],
+        recordOwnershipField: 'reservationID',
+        recordOwnershipKind: `${SLUG}:reservation`,
+        recordAction: 'read',
+      },
+      requiredScopes: ['read:payment'], // spec: Accounting v1.0 listFolioTransactions
+      readOnly: true, // its one HTTP call is a POST that only carries the search filter
+      description:
+        "Get every transaction on one reservation's folio — room nights, taxes, add-ons, products, " +
+        "payments, and voids — with the folio's totals, read from Cloudbeds' accounting ledger. Use " +
+        'it to see what a stay was charged and paid, line by line. Charges are positive amounts and ' +
+        'payments negative. A voided charge or payment appears as two rows marked `voided` (the ' +
+        'original and its reversal) that cancel out; the totals already leave them out. `totals` is ' +
+        'the whole folio. Pass the reservationID that list_reservations or get_reservation returns. ' +
+        'Each row comes as Cloudbeds sends it.',
+      // The alphanumeric reservationID — NOT the numeric sourceId Cloudbeds puts on each folio row.
+      input: z.object({ reservationID: z.string().trim().min(1) }).strict(),
+      handler: (args, ctx) =>
+        readFolio(client, ctx.request, ctx.metadata.propertyID, args.reservationID),
     }),
 
     tool({

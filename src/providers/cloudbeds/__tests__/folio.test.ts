@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RequestSpec } from '../../../core/auth/http-request';
 import { ProviderErrorCode } from '../../../core/errors';
 import type { RequestResult } from '../../../core/http';
+import { SecretString } from '../../../core/secret-string';
 import { createCloudbedsClient } from '../client';
 import { readFolio } from '../folio';
+import { createCloudbedsProvider } from '../provider';
 import page1 from '../__fixtures__/folioTransactions.page1.json';
 import page2 from '../__fixtures__/folioTransactions.page2.json';
 
@@ -457,5 +459,125 @@ describe('readFolio — the 18 s budget', () => {
     await vi.advanceTimersByTimeAsync(20);
     await pending;
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+/** The tool, through the real provider and the core's materializer. */
+describe('mcp_cloudbeds_get_reservation_folio — the tool', () => {
+  const TOOL = 'mcp_cloudbeds_get_reservation_folio';
+  const KEY = 'cbat_test0000000000000000000000000';
+  const ctx = {
+    credential: { secret: new SecretString(KEY) },
+    metadata: { propertyID: PROPERTY },
+    request: {},
+  } as never;
+
+  type Call = { url: string; init: RequestInit };
+  function provider(answer: (n: number) => Response) {
+    const calls: Call[] = [];
+    const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), init: init ?? {} });
+      return answer(calls.length);
+    });
+    return { calls, provider: createCloudbedsProvider({ fetchImpl: fetchImpl as never }) };
+  }
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const call = (p: ReturnType<typeof provider>['provider'], args: Record<string, unknown>) =>
+    p.callTool(TOOL, args, ctx) as Promise<{
+      kind: string;
+      code?: string;
+      data?: unknown;
+      message?: string;
+    }>;
+
+  it('reads a two-page folio end to end: Bearer, property header, limit 100 and the token', async () => {
+    const { calls, provider: p } = provider((n) => json(n === 1 ? page1 : page2));
+    const res = await call(p, { reservationID: RES_ID });
+    expect(res.kind).toBe('success');
+    expect((res.data as Folio).pagesRead).toBe(2);
+    expect(calls).toHaveLength(2);
+    for (const c of calls) {
+      const headers = c.init.headers as Record<string, string>;
+      expect(c.url).toBe('https://api.cloudbeds.com/accounting/v1.0/folios/transactions');
+      expect(headers['Authorization'] ?? headers['authorization']).toBe(`Bearer ${KEY}`);
+      expect(headers['X-Property-ID']).toBe(PROPERTY);
+      expect(JSON.parse(c.init.body as string).limit).toBe(100);
+    }
+    expect(JSON.parse(calls[1]!.init.body as string).pageToken).toBe('tok-2');
+  });
+
+  it.each([[{}], [{ reservationID: '' }], [{ reservationID: '   ' }]])(
+    'refuses %j as PROVIDER_INVALID_INPUT with no HTTP call',
+    async (args) => {
+      const { calls, provider: p } = provider(() => json(page2));
+      const res = await call(p, args);
+      expect(res).toMatchObject({ kind: 'error', code: ProviderErrorCode.INVALID_INPUT });
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it('sends a padded reservationID trimmed', async () => {
+    const { calls, provider: p } = provider(() => json(page2));
+    await call(p, { reservationID: ` ${RES_ID} ` });
+    expect(JSON.parse(calls[0]!.init.body as string).sourceIdentifier).toBe(RES_ID);
+  });
+
+  it('refuses propertyID and pageLimit in the arguments (strict); the property comes from metadata only', async () => {
+    const { calls, provider: p } = provider(() => json(page2));
+    for (const extra of [{ propertyID: '999' }, { pageLimit: 3 }]) {
+      const res = await call(p, { reservationID: RES_ID, ...extra });
+      expect(res).toMatchObject({ kind: 'error', code: ProviderErrorCode.INVALID_INPUT });
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it('publishes exactly one input property, no pageLimit, readOnly, operator, subject-bound', () => {
+    const published = createCloudbedsProvider()
+      .listTools()
+      .find((t) => t.name === TOOL)!;
+    const schema = published.inputSchema as {
+      properties: Record<string, unknown>;
+      additionalProperties?: boolean;
+    };
+    expect(Object.keys(schema.properties)).toEqual(['reservationID']);
+    expect(schema.additionalProperties).toBe(false);
+    expect(published.readOnly).toBe(true);
+    expect(published.audience).toBe('operator');
+    expect(published.identityPolicy).toEqual({
+      mode: 'subject-bound',
+      identityFields: [],
+      recordOwnershipField: 'reservationID',
+      recordOwnershipKind: 'cloudbeds:reservation',
+      recordAction: 'read',
+    });
+  });
+
+  it('a 403 on the folio is PROVIDER_SCOPE_DENIED; on get_reservation it stays PROVIDER_AUTH_EXPIRED', async () => {
+    const { provider: p } = provider(() => json({ message: 'ACCESS_DENIED' }, 403));
+    expect(await call(p, { reservationID: RES_ID })).toMatchObject({
+      kind: 'error',
+      code: ProviderErrorCode.SCOPE_DENIED,
+    });
+    const other = (await p.callTool(
+      'mcp_cloudbeds_get_reservation',
+      { reservationID: RES_ID },
+      ctx,
+    )) as {
+      code?: string;
+    };
+    expect(other.code).toBe(ProviderErrorCode.AUTH_EXPIRED);
+  });
+
+  it('the two reservation tools say where dateModifiedUTC lives', () => {
+    const tools = createCloudbedsProvider().listTools();
+    const list = tools.find((t) => t.name === 'mcp_cloudbeds_list_reservations')!;
+    const rate = tools.find((t) => t.name === 'mcp_cloudbeds_get_reservation_rate_details')!;
+    expect(list.description).toContain('dateModified is the property');
+    expect(list.description).toContain('carries no dateModifiedUTC');
+    expect(list.description).toContain('get_reservation_rate_details returns it');
+    expect(rate.description).toContain(
+      'dateModified (property-local) and dateModifiedUTC (the same moment in UTC)',
+    );
   });
 });

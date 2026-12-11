@@ -79,8 +79,14 @@ export const cloudbedsManifest: ProviderManifest = {
   // (`resultsFrom` / `resultsTo`) and a modification window (`modifiedFrom` / `modifiedTo`), each a
   // naive `YYYY-MM-DD HH:MM:SS`; the input schema and the description moved, so a warm `tools/list`
   // cache must drop the old ones. `providerVersion` moves to 0.16.5 with it.
-  schemaVersion: '2026-12-11',
-  providerVersion: '0.16.5',
+  // Bumped again (xcale-mcp-server#252): the new read tool `get_reservation_folio` (every row of one
+  // reservation's folio from the Accounting API, with the folio's totals), two description lines on
+  // where `dateModified` / `dateModifiedUTC` live, and the closed-set error code
+  // `PROVIDER_SCOPE_DENIED` it returns for a 403. `tools/list` changed, so a warm cache must drop the
+  // old one: the date is the build's, which `dev` already carried, hence the same-day suffix.
+  // `providerVersion` is a minor step (0.17.0): a new tool and a new error code.
+  schemaVersion: '2026-12-11.2',
+  providerVersion: '0.17.0',
   logoUrl: '/assets/cloudbeds.svg',
   capabilities: { pagination: true },
   // A Cloudbeds token is scoped to its property; discover the propertyID via getHotels instead of
