@@ -32,7 +32,8 @@ page by page to the last page — `limit: 100` and `pageToken` in the JSON body,
 `includeTotal: true` — and returns every row verbatim tagged with `group` and `voided`, the folio's **top-level**
 `totals` from the last page read, `foreignCurrencyTotals` verbatim and `pagesRead`. It never returns
 `groups.*.totals` and never returns a partial folio: a 51st page, a repeated page token or a malformed page is an
-error result. A 403 on this endpoint becomes the new closed-set code `PROVIDER_SCOPE_DENIED` ("this connection cannot
+error result, and a read that has not finished within an **18 s budget across all pages** (the consumer's MCP client
+gives up at 20 s) stops and returns `PROVIDER_UNAVAILABLE`. A 403 on this endpoint becomes the new closed-set code `PROVIDER_SCOPE_DENIED` ("this connection cannot
 read the folio"), not `PROVIDER_AUTH_EXPIRED`, decided by the status alone. The paging, page validation and shaping
 live in a new provider module, `src/providers/cloudbeds/folio.ts`; the client gains a JSON `POST` to the
 `api.cloudbeds.com` host beside `getV2`; `tools.ts` registers the tool and adds one sentence to the descriptions of
@@ -98,6 +99,9 @@ folios records what `limit: 100` paging did.
 | CONTEXT.md | `CONTEXT.md:70-74` (`PROVIDER_AUTH_EXPIRED`: "a 401/403 a reconnect cannot fix is `PROVIDER_ERROR`"), `:150-152` (`ProviderErrorCode`) | the code set's glossary | new entry; the `AUTH_EXPIRED` sentence rewritten to its final version |
 | ADR index | `docs/adr/README.md:15-16` (unnumbered house convention), `:49` (last row) | — | one row for the new ADR |
 | Rationale doc | `docs/architecture-review.md:225-232` | the code set as a code block | the new line added |
+| Request shape | `src/core/auth/http-request.ts:24-30` (`RequestSpec`) | method, url, headers, body — no per-request timeout | the budget is enforced in `folio.ts`, not by widening `RequestSpec` (no further core reach) |
+| Per-request timeout | `src/core/http.ts:27` (`DEFAULT_TIMEOUT_MS = 15_000`), used by `src/core/provider-factory.ts:134-135` | every request aborts at 15 s | a page still in flight when the budget ends is abandoned and aborted there |
+| The one caller's deadline | `xcale-backend/src/modules/mcp/mcp-client.ts:39` (per the CTO's record on #253) | the backend's MCP client gives up at 20 s | the 18 s budget sits under it |
 | Contract probe | `scripts/contract-probe.mjs:1-30` | offline `server/discover` + `tools/list`; `--live` for a real call | the offline surface check |
 
 **Genuinely new files** (no existing anchor — justified):
@@ -172,9 +176,10 @@ docs/design/cloudbeds-reservation-folio/
 |:--|:--|:--|:--|:--|
 | `FOLIO_PAGE_LIMIT` | NEW const | `100` | The `limit` sent on every page (contract §1.3). | — |
 | `FOLIO_MAX_PAGES` | NEW const | `50` | Page cap; a token after page 50 is an error, never a truncated folio. | — |
+| `FOLIO_BUDGET_MS` | NEW const | `18_000` | The whole read's time budget, across pages, beside the cap. Not configurable. | the consumer's 20 s client timeout |
 | `IReservationFolio`, `IFolioTotals`, `IFolioTransaction` | NEW exported types | as contract §1.5, verbatim | The tool's output types. `IFolioTransaction` keeps the index signature: rows are forwarded verbatim. | `tools.ts` handler's `ok(data)` |
-| `ReadFolioOptions` | NEW type | `{ readonly pageLimit?: number }` | Default `FOLIO_PAGE_LIMIT`. Not published on the tool: it exists so the live QA can run the same code multi-page on a short folio (IQ-7). | QA script only |
-| `readFolio` | NEW fn | `readFolio(client: CloudbedsClient, request: AuthedRequest, propertyID: string, reservationID: string, opts?: ReadFolioOptions): Promise<ToolOutcome>` | Loop: body `{ sourceIdentifier, sourceKind: 'RESERVATION', includeTotal: true, limit }` (+ `pageToken` from page 2), header `X-Property-ID: propertyID`; validate each page; accumulate rows; stop when `nextPageToken` is absent or `null`; error on page 51, on a token equal to the one just sent, on a malformed page, on any non-2xx. Totals from the last page. Never throws; never returns partial data. | `postV2`; `ToolOutcome` (`core/tool.ts:12-22`) |
+| `ReadFolioOptions` | NEW type | `{ readonly pageLimit?: number }` | Default `FOLIO_PAGE_LIMIT`. A parameter of `readFolio` only — never in the tool's input schema, an env var or config; the tool never passes it, so it always sends 100. It exists so the live QA can run the same code multi-page on a short folio (IQ-7). | QA script only |
+| `readFolio` | NEW fn | `readFolio(client: CloudbedsClient, request: AuthedRequest, propertyID: string, reservationID: string, opts?: ReadFolioOptions): Promise<ToolOutcome>` | Loop: body `{ sourceIdentifier, sourceKind: 'RESERVATION', includeTotal: true, limit }` (+ `pageToken` from page 2), header `X-Property-ID: propertyID`; validate each page; accumulate rows; stop when `nextPageToken` is absent or `null`; error on page 51, on a token equal to the one just sent, on a malformed page, on any non-2xx. Each page's request races what is left of `FOLIO_BUDGET_MS` (the core's 15 s abort still bounds it); when the budget is spent — mid-request or between pages — no further page is requested and the result is `PROVIDER_UNAVAILABLE`, `Cloudbeds folio did not finish within 18 s; not read`. Totals from the last page. Never throws; never returns partial data. | `postV2`; `ToolOutcome` (`core/tool.ts:12-22`) |
 | `classifyFolioFailure` | NEW fn (module-private) | `classifyFolioFailure(res: Extract<RequestResult, { ok: false }>): ToolOutcome` | 403 → `PROVIDER_SCOPE_DENIED` with the contract's sentence plus `providerDetail(res.body)` when present, **decided by the status alone**; every other status keeps `res.errorCode` (401 → `AUTH_EXPIRED`, 400 → `INVALID_INPUT` with Cloudbeds' message, 429, 5xx/0) with the text `Cloudbeds folio failed (HTTP <status>)[: detail]`. | `providerDetail` from `tools.ts` |
 | `parseFolioPage` | NEW fn (module-private) | `parseFolioPage(data: unknown, page: number): { ok: true; rows: IFolioTransaction[]; totals: IFolioTotals; foreignCurrencyTotals: unknown; nextPageToken: string \| null } \| { ok: false; missing: string }` | Accepts §1.4: `groups` a plain object whose every value has a `transactions` array; `totals` an object with numeric `count`, `totalDebit`, `totalCredit`, `currencyScale` and string `currency` (IQ-5); `nextPageToken` absent, `null` or a non-empty string (IQ-6). Rows are flattened group by group in received order, each spread verbatim with `group: <key>` and `voided: state === 'VOIDED'` added. `groups.*.totals` is read by nothing and copied nowhere. On failure, names what was missing for `Cloudbeds folio returned an unexpected page (page N): <what>`. | — |
 
@@ -223,8 +228,8 @@ never by reading message text, and that the core's generic mapping stays as it i
 (reconnect loop), `PROVIDER_ERROR` + message matching on the consumer (fragile), changing `mapHttpStatusToErrorCode`
 for all 403s (would hide real revocations, the failure `classifyEnvelopeFailure` documents). Consequences: consumers
 that do not know the code treat it as a generic failure; xcale-backend learns it in its own build (#2900); the layer's
-`xcale-mcp-server-soul.md` sentence "a 401/403 a reconnect cannot fix is `PROVIDER_ERROR`" is updated in a follow-up
-PR to xcale-harness (the layer is merged only by Mateo).
+`.claude/rules/xcale-mcp-server-soul.md:71-72` sentence "a 401/403 a reconnect cannot fix is `PROVIDER_ERROR`" is
+fixed through a `parked` issue on matesjara/xcale-harness, unblocked by #252's merge (§10).
 
 ### `docs/adr/README.md` — MODIFIED (after `:49`)
 
@@ -249,14 +254,15 @@ The code block gains `SCOPE_DENIED: 'PROVIDER_SCOPE_DENIED', // valid credential
 |:--|:--|:--|:--|:--|:--|
 | 1 | The code: `PROVIDER_SCOPE_DENIED` in the closed set, its glossary and its ADR | `src/core/errors.ts`, `src/core/__tests__/errors.test.ts`, `CONTEXT.md`, `docs/adr/provider-scope-denied-error-code.md`, `docs/adr/README.md`, `docs/architecture-review.md` | `foundation` | — | `errors.test.ts` red → green; `npm run typecheck` |
 | 2 | The wire: `postV2` on the client | `client.ts`, `__tests__/payments-client.test.ts` | `foundation` | — | client test asserts URL `https://api.cloudbeds.com/accounting/v1.0/folios/transactions`, `POST`, JSON body string, `content-type`, `X-Property-ID`; segments percent-encoded |
-| 3 | The reader: `readFolio` single page → multi-page → guards → error mapping | `folio.ts`, `__tests__/folio.test.ts`, `__fixtures__/folioTransactions.page{1,2}.json`, `tools.ts` (export of `providerDetail` only) | `independent` (sequential here) | #1, #2 | `folio.test.ts` (§7 list) green |
-| 4 | The tool: registration, the two description lines, manifest, pinned counts | `tools.ts`, `manifest.ts`, `__tests__/audience.test.ts` | `integration` | #3 | tool-level tests in `folio.test.ts` green; `audience`, `scopes`, `identity-policy` suites green; offline contract probe shows the tool |
+| 3 | The reader: `readFolio` single page → multi-page → guards → the 18 s budget → error mapping | `folio.ts`, `__tests__/folio.test.ts`, `__fixtures__/folioTransactions.page{1,2}.json`, `tools.ts` (export of `providerDetail` only) | `foundation` (sequential) | #1, #2 | `folio.test.ts` (§7 list) green |
+| 4 | The tool: registration, the two description lines, manifest, pinned counts | `tools.ts`, `manifest.ts`, `__tests__/audience.test.ts`, `__tests__/folio.test.ts` (tool-level cases) | `integration` | #3 | tool-level tests green, including the published schema without `pageLimit` and the two §2 description lines pinned; `audience`, `scopes`, `identity-policy` suites green; offline contract probe shows the tool |
 | 5 | Verification: the gate, the contract status, the live read on La Cima | `api-contract.md` (§0 only) | `integration` | #4 | §8 gate; QA record on the PR |
 
 TDD order inside slice 3 (one red-green each): one page with no token → rows tagged, totals, `pagesRead: 1`; two
 pages from the fixtures → order kept, `pageToken` on page 2, totals from the last page; VOIDED rows kept and tagged;
 `groups.*.totals` absent from the output; extra field forwarded; 51 pages → cap error; repeated token → error;
-malformed pages; each HTTP status; a failure on page 2 returns no rows.
+malformed pages; the 18 s budget (a hung page, a slow multi-page read); each HTTP status; a failure on page 2 returns
+no rows.
 
 - [ ] Slice 1
 - [ ] Slice 2
@@ -268,16 +274,15 @@ malformed pages; each HTTP status; a failure on page 2 returns no rows.
 
 ## 6. Subagent Delegation Map
 
-**Recommendation for this plan**: **Solo.** One independent slice and about 16 files, most of them one-line or
-documentation edits; slices 2–4 form a chain. Under the threshold (> 4 independent slices or > ~12 substantial files).
+**Recommendation for this plan**: **Solo.** No independent slice and about 16 files, most of them one-line or
+documentation edits; slices 1–5 form one sequential chain. Under the threshold (> 4 independent slices or > ~12 substantial files).
 
 **Sub-issues (Step 6b)**: none. Neither trigger holds — no two slices have disjoint footprints that could build in
 parallel (3 and 4 share `tools.ts`), and the diff is small enough to review as one PR. #252 stays 1:1:1.
 
 | Band | Owner | Slices | Notes |
 |:--|:--|:--|:--|
-| Foundation | Orchestrator, sequential | #1, #2 | The code and the client method everything else uses |
-| Independent | Orchestrator (no fan-out) | #3 | Pure module + fixtures |
+| Foundation | Orchestrator, sequential | #1, #2, #3 | The code, the client method and the reader everything else uses |
 | Integration | Orchestrator | #4, #5 | Registration, versions, gate, live QA |
 
 No delegation briefs: nothing fans out.
@@ -310,6 +315,10 @@ No delegation briefs: nothing fans out.
   between pages → the last page's wins.
 - *The cap:* 50 pages each with a token → `PROVIDER_ERROR`, `Cloudbeds folio exceeds 50 pages; not read`, exactly 50
   requests made, no `data`. 50 pages with the 50th's token `null` → `ok`, `pagesRead: 50`.
+- *The 18 s budget (vitest fake timers):* a first page that never answers → after 18 s, `PROVIDER_UNAVAILABLE`,
+  `Cloudbeds folio did not finish within 18 s; not read`, no `data`; three pages each answering after 7 s → page 3 is
+  never fully read, the result is `PROVIDER_UNAVAILABLE` and no rows escape; no request is made after the budget is
+  spent; a two-page read that finishes in 17 s → `ok`.
 - *Repeated token:* page 2 answers the token page 1 sent → `PROVIDER_ERROR`, `… same page token twice; not read`.
 - *VOIDED rows:* rows with `state: 'VOIDED'` are returned with `voided: true`; `state: null` and an unknown state
   (`'ADJUSTED'`) → `voided: false`, state verbatim; the tool sums nothing and never re-derives `totals`.
@@ -330,6 +339,12 @@ No delegation briefs: nothing fans out.
   body that is not a parsed `message`/`error` string.
 - *Input (tool level):* `reservationID` missing, `""` or `"   "` → `PROVIDER_INVALID_INPUT` and **no** HTTP call;
   `" 4Q7K2M9XTA "` is sent trimmed.
+- *`pageLimit` is not published (tool level, IQ-7):* the published `inputSchema` of the folio tool has exactly one
+  property, `reservationID`, and no `pageLimit`; a call with `pageLimit` in the arguments is refused by `.strict()`;
+  every page the tool sends carries `limit: 100`.
+- *The §2 description lines (tool level):* `list_reservations`' published description contains the sentence that its
+  rows carry no `dateModifiedUTC` and that `get_reservation_rate_details` returns it; `get_reservation_rate_details`'
+  contains the sentence that the row carries `dateModified` (property-local) and `dateModifiedUTC` (UTC).
 
 **Live QA on La Cima (read-only, slice 5).** The POST is a search and writes nothing; no other call is made.
 1. Credential: La Cima's stored `cbat_` key, decrypted in memory with xcale-backend's own `decrypt()` and Doppler
@@ -337,13 +352,16 @@ No delegation briefs: nothing fans out.
 2. A throwaway `tsx` script outside the repo (deleted after) calls `createCloudbedsProvider().callTool('mcp_cloudbeds_get_reservation_folio', …)`
    in-process with that `SecretString` and La Cima's `propertyID` in metadata — the same code path as a `tools/call`.
 3. Pick the folio most likely to pass 100 rows (the longest checked-out stays by nights, from `list_reservations`).
-   If one has `pagesRead ≥ 2` at `limit: 100`, record it. If none passes 100 rows, run `readFolio` on a long folio
-   with `pageLimit: 3` (IQ-7) to observe a multi-page read on live data, and record that no >100-row folio was found.
+   If one has `pagesRead ≥ 2` at `limit: 100`, record it. If none passes 100 rows, the fallback calls `readFolio`
+   directly with `pageLimit: 3` (IQ-7) on a long folio to observe a multi-page read on live data, and records that no
+   >100-row folio was found. The tool cannot take `pageLimit`, so the fallback script builds its own pieces:
+   `createCloudbedsClient()` and an `AuthedRequest` that adds `Authorization: Bearer <key>` (revealed in memory from
+   the `SecretString`) to the `RequestSpec` and sends it with the core's `sendRequest`.
 4. On each folio read (≥ 10, including one with VOIDED rows): record `pagesRead`, row count against `totals.count`,
    the non-VOIDED positive / negative sums against `totalDebit` / `totalCredit`, and `totalDebit` against
    `get_reservation`'s `total`. Only counts, amounts, statuses and dates go on the PR; no guest data.
 5. The 403 body for a key without `read:payment` is **not** part of this QA (no such key exists); it stays the
-   consumer's OAuth release gate (R-1, observation 6).
+   consumer's OAuth release gate (R-1, observation 6) and a follow-up issue (§10).
 
 The `mcp-contract-qa` gate reads the offline probe and this record.
 
@@ -365,8 +383,8 @@ The `mcp-contract-qa` gate reads the offline probe and this record.
 - [ ] Commit checkpoints: one commit per green slice (`feat(core): …`, `feat(cloudbeds): …`, `docs(adr): …`), one
       branch, one PR to `dev` closing #252 by URL.
 - [ ] **Escalation, not merge:** the PR reaches `src/core/errors.ts`, so the lane stops with a green PR and escalates
-      to a person (ADR 0017); the PR body says so in its first line and names the follow-up PR to xcale-harness for
-      `xcale-mcp-server-soul.md`.
+      to a person (ADR 0017); the PR body says so in its first line.
+- [ ] At the build's merge, the follow-ups of §10 are filed or unblocked.
 - [ ] Ready for archival at the `/git-workflow` Release step (Release dev→main, after the prod soak window).
 
 ---
@@ -378,7 +396,7 @@ The `mcp-contract-qa` gate reads the offline probe and this record.
 | A consumer that switches exhaustively on codes breaks on the new one | M | ADR 0007 already requires unknown codes to be treated generically; the consumer (xcale-backend#2900) is the only one and learns the code in its own build. Rollback: remove the member, the entry and the tool — nothing persisted. |
 | A Cloudbeds 403 that is really a revoked key reads as `SCOPE_DENIED` | L | The contract's ordering: the consumer's sweep calls `list_reservations` first, which reports a revoked key as `AUTH_EXPIRED`. Only this tool maps 403 differently. |
 | Cloudbeds clamps `limit` below 100 silently | L | Paging reaches the end whatever the size; the cap (5,000 rows nominal) is the only bound, and it errors rather than truncates. |
-| A 50-page folio holds the call for up to 50 × 15 s | L | Folios observed run 1–19 rows (one page). The per-request timeout is the core's; no total deadline is added (IQ-8). |
+| A long folio outlasts the caller | L | The 18 s budget returns `PROVIDER_UNAVAILABLE` before the backend's 20 s timeout, and paging stops. Folios observed run 1–19 rows (one page). A folio needing more than ~18 s of Cloudbeds time cannot be read by this tool until the backend raises its timeout for this call — a backend call for #2900. |
 | Cloudbeds changes a row's fields | L | Rows are verbatim; only `state` feeds `voided`, and `groups` / `totals` shape changes error instead of guessing. |
 | Release: `schemaVersion` equal to `dev`'s | M | The bump rule in §4 (`2026-12-11.2` on a same-day build) and the pinned value in `audience.test.ts`. |
 
@@ -386,19 +404,28 @@ Everything is additive and stateless: reverting the PR's merge commit (`git reve
 
 ---
 
-## Appendix — Open Implementation Questions
+## 10. Follow-ups outside this build
 
-Technical calls the contract left open, decided here by the plan's author and marked for the CTO to confirm or reverse
-at review. None blocks the build: each is a line in this PR.
+| Follow-up | Where | Filed by | When |
+|:--|:--|:--|:--|
+| Fix `.claude/rules/xcale-mcp-server-soul.md:71-72` ("a 401/403 a reconnect cannot fix is `PROVIDER_ERROR`") to name `PROVIDER_SCOPE_DENIED` | an issue on matesjara/xcale-harness, labeled `parked`, saying it is unblocked by the merge of #252 | the session that merges this plan | at this plan's merge; the sentence stays true until #252 ships |
+| Observe the 403 body Cloudbeds returns to a key or token without `read:payment` (contract §6, not observed) and record it; the tool's mapping is by status and does not depend on it | an issue on matesjara/xcale-mcp-server, linked to the consumer's OAuth release gate (R-1, observation 6, xcale-backend#2900) | the session that merges #252's build | at the build's merge |
+
+---
+
+## Appendix — Implementation Questions, decided
+
+The technical calls the contract left open, decided by the CTO on
+[PR #253](https://github.com/matesjara/xcale-mcp-server/pull/253#issuecomment-7613056411).
 
 | # | Question | Blocks | Decision |
 |:--|:--|:--|:--|
-| IQ-1 | How does the client reach the Accounting host? | Slice 2 | `[CTO-pending]` A generic `postV2(segments, request, body, headers)` on `api.cloudbeds.com`, the POST twin of `getV2`, called with `['accounting','v1.0','folios','transactions']` — not an accounting-specific method. |
-| IQ-2 | Where does the paging logic live? | Slice 3 | `[CTO-pending]` A new module `folio.ts` with a pure `readFolio`, not inline in `tools.ts`. |
-| IQ-3 | Where is the 403 mapped? | Slice 3 | `[CTO-pending]` Provider-side in `folio.ts`, by status alone, for this endpoint only; `core/http.ts`'s `mapHttpStatusToErrorCode` is not touched, so every other tool keeps 403 → `AUTH_EXPIRED`. The partner-only phrase is not consulted. |
-| IQ-4 | Which `providerVersion`? | Slice 4 | `[CTO-pending]` `0.17.0` — a new tool plus a new error code is a minor step, not a patch. `schemaVersion` per contract §4. |
-| IQ-5 | How strict is "a page not of the shape of §1.4"? | Slice 3 | `[CTO-pending]` Strict on what the tool returns or relies on: `groups` a plain object, each group's `transactions` an array, `totals` an object with numeric `count`/`totalDebit`/`totalCredit`/`currencyScale` and string `currency`. Row contents are never validated. |
-| IQ-6 | `nextPageToken: ""` or a non-string? | Slice 3 | `[CTO-pending]` Unexpected page (`PROVIDER_ERROR`), not "last page": treating it as the end could truncate a folio, and an empty token cannot be sent back. Only absent or `null` ends paging. |
-| IQ-7 | How does QA observe a multi-page read if no folio passes 100 rows? | Slice 5 | `[CTO-pending]` `readFolio` takes an optional, unpublished `pageLimit` (default 100) so the live QA runs the same code at `limit: 3`; the tool always sends 100. |
-| IQ-8 | A total deadline across pages? | Slice 3 | `[CTO-pending]` None; the core's 15 s per request stands. Folios observed are one page; a deadline would turn a slow full read into a partial one. |
-| IQ-9 | The `PROVIDER_AUTH_EXPIRED` sentence that says a non-reconnectable 403 is `PROVIDER_ERROR` | Slice 1 | `[CTO-pending]` Rewritten in `CONTEXT.md` in this PR; the same sentence in the layer's `xcale-mcp-server-soul.md` goes in a follow-up PR to xcale-harness, which only Mateo merges. |
+| IQ-1 | How does the client reach the Accounting host? | Slice 2 | `[CTO]` A generic `postV2(segments, request, body, headers)` on `api.cloudbeds.com`, the POST twin of `getV2`, called with `['accounting','v1.0','folios','transactions']` — not an accounting-specific method. |
+| IQ-2 | Where does the paging logic live? | Slice 3 | `[CTO]` A new module `folio.ts` with a pure `readFolio`, not inline in `tools.ts`. |
+| IQ-3 | Where is the 403 mapped? | Slice 3 | `[CTO]` Provider-side in `folio.ts`, by status alone, for this endpoint only; `core/http.ts`'s `mapHttpStatusToErrorCode` is not touched, so every other tool keeps 403 → `AUTH_EXPIRED`. The partner-only phrase is not consulted. |
+| IQ-4 | Which `providerVersion`? | Slice 4 | `[CTO]` `0.17.0` — a new tool plus a new error code is a minor step, not a patch. `schemaVersion` per contract §4. |
+| IQ-5 | How strict is "a page not of the shape of §1.4"? | Slice 3 | `[CTO]` Strict on what the tool returns or relies on: `groups` a plain object, each group's `transactions` an array, `totals` an object with numeric `count`/`totalDebit`/`totalCredit`/`currencyScale` and string `currency`. Row contents are never validated. |
+| IQ-6 | `nextPageToken: ""` or a non-string? | Slice 3 | `[CTO]` Unexpected page (`PROVIDER_ERROR`), not "last page": treating it as the end could truncate a folio, and an empty token cannot be sent back. Only absent or `null` ends paging. |
+| IQ-7 | How does QA observe a multi-page read if no folio passes 100 rows? | Slice 5 | `[CTO]` `pageLimit` is a parameter of `readFolio` only (default 100) — never in the tool's input schema, an env var or config — so the live QA runs the same code at `limit: 3`; a test pins that the published schema has no such field and that the tool always sends 100. |
+| IQ-8 | A total deadline across pages? | Slice 3 | `[CTO]` Yes: `FOLIO_BUDGET_MS = 18_000` in `folio.ts`, beside the cap, under the backend client's 20 s. Each page gets the core's timeout or what is left of the budget, whichever is smaller — realized in `folio.ts` by racing each request against the remaining budget, since `RequestSpec` carries no timeout and widening it would add core reach. Spent → `PROVIDER_UNAVAILABLE` (contract §1.6's timeout row), never a partial folio. |
+| IQ-9 | The `PROVIDER_AUTH_EXPIRED` sentence that says a non-reconnectable 403 is `PROVIDER_ERROR` | Slice 1 | `[CTO]` Rewritten in `CONTEXT.md` in the build. The same sentence in the layer's `xcale-mcp-server-soul.md:71-72` is fixed through a `parked` issue on matesjara/xcale-harness, filed by the session that merges this plan and unblocked by #252's merge (§10) — no harness PR from this work. |
