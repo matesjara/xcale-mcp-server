@@ -19,11 +19,11 @@
 ### Manual UI / QA (dev period)
 
 - 2026-11-23 `scripts/contract-probe.mjs --provider cadenax` (offline): catalog entry and 11 published tools; the two control-plane tools absent from `tools/list`. Adjustment: none.
-- ⬜ pending — first observed calls with a development key: every read through the probe with `--live`, fixtures recorded, the provider corrected where the wire differs, `api-contract.md` written · matesjara/xcale-mcp-server#232 (first observed calls with a development key)
+- 2026-12-15 first observed calls with a staging key (`cof_stag_`, office USA): every read through `scripts/contract-probe.mjs --live`, `ok`; fixtures recorded and anonymized; corrected where the wire differs — staging's key prefix redacted from error messages, a validation failure's reason forwarded, the expiring-contracts description matched to its plain array; `api-contract.md` written · matesjara/xcale-mcp-server#232 (first observed calls with a development key)
 
 ### Feature flags / config
 
-- `CADENAX_BASE_URL` — ⬜ pending on **dev** (Doppler `xcale-mcp-server/dev`): Cadenax's development or staging API, set with the first key · matesjara/xcale-mcp-server#232
+- `CADENAX_BASE_URL` on **dev** — ✅ 2026-12-15, `https://staging-api-cofinet.cadenax.com/api` (Doppler `xcale-mcp-server/dev`; the key for probes is `CADENAX_STAGING_API_KEY`) · matesjara/xcale-mcp-server#232
 - `CADENAX_BASE_URL` on **prod** — N/A (empty means production)
 
 ### Deploy verification (prod)

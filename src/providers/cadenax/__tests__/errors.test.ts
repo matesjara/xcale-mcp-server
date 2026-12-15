@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ProviderErrorCode } from '../../../core/errors';
 import type { RequestResult } from '../../../core/http';
+import errorValidation from '../__fixtures__/error-validation.json';
 import { cadenaxErrorCode, unwrapCadenax } from '../errors';
 
 const failure = (status: number, body: unknown, errorCode: ProviderErrorCode): RequestResult => ({
@@ -80,6 +81,20 @@ describe('cadenax errors', () => {
       'read',
     );
     expect(key).toMatchObject({ message: 'Cadenax read failed (HTTP 400)' });
+    const staging = unwrapCadenax(
+      failure(400, { error: 'unknown key cof_stag_abc' }, ProviderErrorCode.INVALID_INPUT),
+      'read',
+    );
+    expect(staging).toMatchObject({ message: 'Cadenax read failed (HTTP 400)' });
+  });
+
+  it("says why a request failed validation, from Cadenax's own message", () => {
+    const r = unwrapCadenax(failure(400, errorValidation, ProviderErrorCode.INVALID_INPUT), 'read');
+    expect(r).toMatchObject({
+      ok: false,
+      code: ProviderErrorCode.INVALID_INPUT,
+      message: `Cadenax read failed (HTTP 400): Validation failed: ${errorValidation.message}`,
+    });
   });
 
   it('refuses a 2xx that is not an object', () => {

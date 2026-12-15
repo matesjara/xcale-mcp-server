@@ -3,10 +3,13 @@ import type { RequestResult } from '../../core/http';
 import { err, ok, type ToolOutcome } from '../../core/tool';
 
 /**
- * Cadenax error shaping. Every fact here is read from Cadenax's source and OpenAPI on `main`
- * (2026-11-23) — Documented, not yet Observed; `docs/design/cadenax-provider/feature-design.md` §7.
+ * Cadenax error shaping. Read from Cadenax's source and OpenAPI on `main` (2026-11-23); the 401,
+ * 403, 404 and validation bodies were Observed against staging on 2026-12-15
+ * (`docs/design/cadenax-provider/api-contract.md`).
  *
- * A failure is `{ error: "<sentence>", details?: { code: "<MACHINE_CODE>" } }`. The machine code is
+ * A failure is `{ error: "<sentence>", details?: { code: "<MACHINE_CODE>" } }`; a request that fails
+ * validation (an office outside the key's scope included: 400, not 403) is
+ * `{ success: false, error: "Validation failed", message: "<why>", details: [<field errors>] }`. The machine code is
  * in `details.code`, never at the root (Cadenax ADR 0026 clause 9), and only the endpoints an
  * integration touches carry one; the rest answer the sentence alone. One endpoint mirrors a code
  * into `error` itself, so a bare machine word there is read as the code.
@@ -31,14 +34,20 @@ import { err, ok, type ToolOutcome } from '../../core/tool';
 /** A machine code: an upper-case word of letters, digits and underscores — never free text. */
 const MACHINE_CODE = /^[A-Z][A-Z0-9_]{2,63}$/;
 
-/** A key as Cadenax prints it (`cof_live_…`, `cof_dev_…`): never forwarded, whoever echoed it. */
-const NAMES_A_KEY = /cof_(live|dev|staging|test)_|x-api-key/i;
+/**
+ * A key as Cadenax prints it — `cof_live_…`, `cof_dev_…`, and staging's `cof_stag_…` (Observed
+ * 2026-12-15) — or any other `cof_<env>_` prefix it may add: never forwarded, whoever echoed it.
+ */
+const NAMES_A_KEY = /cof_[a-z]+_|x-api-key/i;
 
 const MAX_SENTENCE = 300;
 
 interface CadenaxErrorBody {
   readonly error?: unknown;
-  readonly details?: { readonly code?: unknown } | null;
+  /** Only on a request validation failure: `{ error: "Validation failed", message: "<why>" }`. */
+  readonly message?: unknown;
+  /** `{ code }` on the integration endpoints; an array of field errors on a validation failure. */
+  readonly details?: { readonly code?: unknown } | readonly unknown[] | null;
 }
 
 /**
@@ -52,8 +61,14 @@ function parseBody(body: string): { code?: string; sentence?: string } {
   try {
     const parsed = JSON.parse(body) as CadenaxErrorBody | null;
     if (parsed && typeof parsed === 'object') {
-      code = parsed.details?.code;
-      sentence = parsed.error;
+      code = Array.isArray(parsed.details)
+        ? undefined
+        : (parsed.details as { code?: unknown } | null | undefined)?.code;
+      // A validation failure says what failed in `message` ("Invalid office code"), not `error`.
+      sentence =
+        typeof parsed.error === 'string' && typeof parsed.message === 'string'
+          ? `${parsed.error}: ${parsed.message}`
+          : parsed.error;
     }
   } catch {
     code = body.match(/"code"\s*:\s*"([^"]*)"/)?.[1];

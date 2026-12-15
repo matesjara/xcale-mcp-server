@@ -11,12 +11,12 @@ There is no `api-contract.md` yet, on purpose: an unobserved wire fact defers th
 
 ## Reality check — what was read
 
-| What                          | Where                                                                                                                                  |
-| :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
-| Cadenax's shipped contract    | `CofinetCol/cofinet-backend` `main` at `bf7ce56`: PRD #399, PRs #400 and #411, ADR 0026 and 0027, the two xcale runbooks, the OpenAPI   |
-| Cadenax's source              | `middleware/auth.ts`, `apiKeyPrincipalGuard.ts`, `idempotency.ts`, `routes/syncRoutes.ts`, `routes/userRoutes.ts`, `models/ApiKey.ts`, `services/apiKeyService.ts`, the lot, reservation, contract, company and contact controllers, `utils/domainErrorCodes.ts` |
-| This server's patterns        | `providers/toteat`, `providers/cloudbeds/manifest.ts`, `providers/avirato`, `core/tool.ts`, `core/pagination.ts`, `core/http.ts`, `core/provider-factory.ts`, `core/provider-port.ts` |
-| Not read, not called          | The live API. No key exists.                                                                                                            |
+| What                       | Where                                                                                                                                                                                                                                                            |
+| :------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cadenax's shipped contract | `CofinetCol/cofinet-backend` `main` at `bf7ce56`: PRD #399, PRs #400 and #411, ADR 0026 and 0027, the two xcale runbooks, the OpenAPI                                                                                                                            |
+| Cadenax's source           | `middleware/auth.ts`, `apiKeyPrincipalGuard.ts`, `idempotency.ts`, `routes/syncRoutes.ts`, `routes/userRoutes.ts`, `models/ApiKey.ts`, `services/apiKeyService.ts`, the lot, reservation, contract, company and contact controllers, `utils/domainErrorCodes.ts` |
+| This server's patterns     | `providers/toteat`, `providers/cloudbeds/manifest.ts`, `providers/avirato`, `core/tool.ts`, `core/pagination.ts`, `core/http.ts`, `core/provider-factory.ts`, `core/provider-port.ts`                                                                            |
+| Not read, not called       | The live API. No key exists.                                                                                                                                                                                                                                     |
 
 Two things the reading turned up that the plan depends on:
 
@@ -83,12 +83,12 @@ One registry line; one optional config field and its documented variable.
 
 ## Vertical slices
 
-| Slice | Scope                                                                                                  | Issue                                                                                              | State                         |
-| :---- | :----------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------- | :---------------------------- |
-| S1    | Everything above: auth, probe and discovery, staff lookup, eleven reads, tests, the two design docs    | `matesjara/xcale-mcp-server#56` (onboard Cadenax as an api_key provider)                            | Built; PR to `dev`            |
-| S1.1  | First observed calls: recorded fixtures, corrections, `api-contract.md`                                | `matesjara/xcale-mcp-server#232` (first observed calls with a development key)                      | Waits on Mateo minting a key  |
-| S2    | Write tools, acting for a named staff member, idempotent creates                                       | `matesjara/xcale-mcp-server#233` (Cadenax write tools)                                              | Parked: S1.1 and a CPO call   |
-| S3    | The sync pull over `GET /sync/changes`                                                                 | `matesjara/xcale-mcp-server#234` (the sync cursor tool)                                             | Parked: S1.1 and a CTO call   |
+| Slice | Scope                                                                                               | Issue                                                                          | State                        |
+| :---- | :-------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------- | :--------------------------- |
+| S1    | Everything above: auth, probe and discovery, staff lookup, eleven reads, tests, the two design docs | `matesjara/xcale-mcp-server#56` (onboard Cadenax as an api_key provider)       | Built; PR to `dev`           |
+| S1.1  | First observed calls: recorded fixtures, corrections, `api-contract.md`                             | `matesjara/xcale-mcp-server#232` (first observed calls with a development key) | Waits on Mateo minting a key |
+| S2    | Write tools, acting for a named staff member, idempotent creates                                    | `matesjara/xcale-mcp-server#233` (Cadenax write tools)                         | Parked: S1.1 and a CPO call  |
+| S3    | The sync pull over `GET /sync/changes`                                                              | `matesjara/xcale-mcp-server#234` (the sync cursor tool)                        | Parked: S1.1 and a CTO call  |
 
 Consumer side, in `xcale-backend`, as sub-issues of the epic: `#3931` (register Cadenax as a credential toolbox), `#3932` (closed-audience agents), `#3933` (writes from WhatsApp), `#3934` (lifecycle milestones and the forward window), `#3935` (Cadenax as a nightly sync source). Gateway before backend on every release.
 

@@ -22,7 +22,7 @@ export const cadenaxManifest: ProviderManifest = {
   slug: SLUG,
   displayName: 'Cadenax',
   category: 'trading',
-  schemaVersion: '2026-11-23',
+  schemaVersion: '2026-12-15',
   providerVersion: '0.1.0',
   capabilities: { webhooks: false, polling: true, pagination: true },
   contextDiscovery: {

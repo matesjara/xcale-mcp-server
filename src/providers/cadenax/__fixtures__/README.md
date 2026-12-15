@@ -1,15 +1,18 @@
-# Cadenax fixtures — Documented, not recorded
+# Cadenax fixtures
 
-No Cadenax key has been issued to this server yet, so none of these is a recording. Each one is the
-response shape Cadenax's own source declares on `main` of `CofinetCol/cofinet-backend` at `bf7ce56`
-(2026-11-23), with visibly fake values:
+**Recorded** on 2026-12-15 against Cadenax staging with a `cof_stag_` key of the USA office, then anonymized: ids
+replaced, names, contacts and money values faked, lists cut to two rows. The contract they come from is
+`docs/design/cadenax-provider/api-contract.md`.
 
-| Fixture                                  | Source of the shape                                                                                                                |
-| :--------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------- |
-| `whoami.json`, `whoami-two-offices.json` | `src/services/apiKeyService.ts` › `getPrincipalProfile`, and the assertions of `src/controllers/authMe.apiKey.integration.test.ts` |
-| `staff-by-phone.json`                    | the OpenAPI block of `GET /users/by-phone` in `src/routes/userRoutes.ts`                                                           |
-| `lots-search.json`, `reservation.json`   | the list and detail envelopes in `docs/openapi/cofinet-api.json`; the rows carry only the fields the spec names                    |
+| Fixture                                         | Kind                                                                   |
+| :---------------------------------------------- | :--------------------------------------------------------------------- |
+| `whoami.json`                                   | Recorded — `GET /auth/me`                                              |
+| `lots-search.json`                              | Recorded — `GET /lots/search`                                          |
+| `reservation.json`                              | Recorded — `GET /reservations/{id}`                                    |
+| `contracts-expiring.json`                       | Recorded — `GET /contracts/expiring` (a plain array)                   |
+| `error-validation.json`, `error-not-found.json` | Recorded — a 400 validation failure and a 404                          |
+| `staff-by-phone.json`                           | Documented — the `found: true` answer, never observed (no staff phone) |
+| `whoami-two-offices.json`                       | Documented — a key that reaches two offices, never issued              |
 
-The tools return Cadenax's payload untouched, so the tests assert the envelope and the request, never
-the fields of a row. Replace every file with an anonymized recording at the first call made with a
-`cof_dev_` key (`docs/design/cadenax-provider/feature-design.md` §9, Q-1).
+The tools return Cadenax's payload untouched, so the tests assert the envelope and the request, never the fields
+of a row.

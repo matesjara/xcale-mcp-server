@@ -324,8 +324,9 @@ export function buildCadenaxTools(
     tool({
       name: `mcp_${SLUG}_list_expiring_contracts`,
       description:
-        "List the contracts of the connection's office that end within `days` days, with their " +
-        'count and total quantity.',
+        "List the contracts of the connection's office that end within `days` days, as a plain " +
+        'list (no page): each contract carries `daysUntilExpiry`, its quantities and what is still ' +
+        'to deliver.',
       input: z.object({ days: z.number().int().min(1).max(365).optional() }).strict(),
       audience: AUDIENCE,
       readOnly: true,

@@ -366,8 +366,8 @@ describe('cadenax provider — reads', () => {
         items: lotsSearch.data,
         page: 1,
         pageSize: 25,
-        totalPages: 2,
-        totalResults: 40,
+        totalPages: lotsSearch.pagination.totalPages,
+        totalResults: lotsSearch.pagination.total,
         hasMore: true,
       },
     });

@@ -4,12 +4,12 @@
   "name": "xcale agent (USA)",
   "role": "sales",
   "purpose": "agent",
-  "environment": "development",
-  "expiresAt": null,
+  "environment": "staging",
+  "expiresAt": "2027-03-15T15:33:49.000Z",
   "assignedOffices": [
     {
       "code": "USA",
-      "name": "Example Office USA",
+      "name": "Example name",
       "isActive": true,
       "migrationState": "operational",
       "defaultCurrency": "USD"

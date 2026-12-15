@@ -1,0 +1,72 @@
+[
+  {
+    "_id": "64f000000000000000000010",
+    "contractNumber": "Example contractNumber",
+    "clientId": {
+      "_id": "64f000000000000000000011",
+      "name": "Example name"
+    },
+    "contactId": {
+      "_id": "64f000000000000000000012",
+      "name": "Example name",
+      "email": "contact@example.com"
+    },
+    "productId": "64f000000000000000000013",
+    "startDate": "2026-07-15T00:00:00.000Z",
+    "endDate": "2026-12-31T00:00:00.000Z",
+    "packageTypeCode": "70",
+    "packageSizeKg": 70,
+    "totalPackages": 150,
+    "totalQuantity": 10500,
+    "deliveredQuantity": 0,
+    "reservedQuantity": 0,
+    "pricePerKg": 1000,
+    "allowPriceReconfirmation": false,
+    "currency": "USD",
+    "status": "active",
+    "modality": "fixed",
+    "office": "USA",
+    "createdBy": "64f000000000000000000014",
+    "createdAt": "2026-07-14T12:43:18.053Z",
+    "updatedAt": "2026-07-14T12:43:18.053Z",
+    "__v": 0,
+    "remainingQuantity": 10500,
+    "availableQuantity": 10500,
+    "deliveredPackages": 0,
+    "remainingPackages": 150,
+    "id": "64f000000000000000000010",
+    "daysUntilExpiry": 16,
+    "completionPercentage": 0
+  },
+  {
+    "_id": "64f000000000000000000015",
+    "contractNumber": "Example contractNumber",
+    "__v": 0,
+    "allowPriceReconfirmation": false,
+    "clientId": {
+      "_id": "64f000000000000000000016",
+      "name": "Example name"
+    },
+    "createdAt": "2026-07-21T16:29:35.853Z",
+    "createdBy": "64f000000000000000000017",
+    "currency": "USD",
+    "deliveredQuantity": 2000,
+    "endDate": "2027-01-23T00:55:58.626Z",
+    "modality": "allocated",
+    "office": "USA",
+    "pricePerKg": 1000,
+    "productId": "64f000000000000000000018",
+    "reservedQuantity": 0,
+    "startDate": "2026-01-23T00:55:58.626Z",
+    "status": "active",
+    "totalQuantity": 15000,
+    "updatedAt": "2026-07-23T00:56:03.316Z",
+    "remainingQuantity": 13000,
+    "availableQuantity": 13000,
+    "deliveredPackages": 0,
+    "remainingPackages": 0,
+    "id": "64f000000000000000000015",
+    "daysUntilExpiry": 39,
+    "completionPercentage": 13
+  }
+]

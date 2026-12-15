@@ -1,0 +1,13 @@
+{
+  "success": false,
+  "error": "Validation failed",
+  "message": "Office parameter is required",
+  "details": [
+    {
+      "type": "field",
+      "msg": "Office parameter is required",
+      "path": "office",
+      "location": "query"
+    }
+  ]
+}
