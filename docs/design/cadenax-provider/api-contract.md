@@ -69,8 +69,10 @@ closed enum.
 | `mcp_cadenax_whoami`                 | `GET /auth/me`                       | the principal above                                                                                |
 | `mcp_cadenax_resolve_staff_by_phone` | `GET /users/by-phone?phone=&office=` | `404 { error }` for every "no" → `{ found: false }` (observed); a match → `{ found: true, staff }` |
 
-The `found: true` shape (`{ data: { id, name, role, isActive, assignedOffices } }`) is **not observed** — no staff
-phone of the USA office was used — and stays Documented in `__fixtures__/staff-by-phone.json`.
+Both answers were observed. A match is `200 { data: { id, name, role, isActive, assignedOffices: ["<code>", …] } }`
+(offices as plain codes), returned as `{ found: true, staff }`. Cadenax matches on the user's `phoneE164`, which only its
+backfill fills (`npm run backfill:user-phone-e164`, its xcale integration runbook step 3): a staff member whose phone
+was never backfilled reads `found: false`. Run on staging on 2026-12-15; production still needs it before go-live.
 
 ## Errors (observed)
 
@@ -86,6 +88,6 @@ forwards a sentence that names a key: any `cof_<env>_` prefix, staging's `cof_st
 
 ## Fixtures
 
-`src/providers/cadenax/__fixtures__/`: `whoami`, `lots-search`, `reservation`, `contracts-expiring`,
+`src/providers/cadenax/__fixtures__/`: `whoami`, `staff-by-phone`, `lots-search`, `reservation`, `contracts-expiring`,
 `error-validation` and `error-not-found` are anonymized recordings of these calls (ids replaced, names, contacts and
-money values faked, lists cut to two rows). `staff-by-phone` and `whoami-two-offices` stay Documented.
+money values faked, lists cut to two rows). `whoami-two-offices` stays Documented: no multi-office key was issued.
