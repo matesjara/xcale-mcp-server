@@ -1,0 +1,72 @@
+[
+  {
+    "_id": "64f000000000000000000010",
+    "contractNumber": "Example contractNumber",
+    "clientId": {
+      "_id": "64f000000000000000000011",
+      "name": "Example name"
+    },
+    "contactId": {
+      "_id": "64f000000000000000000012",
+      "name": "Example name",
+      "email": "contact@example.com"
+    },
+    "productId": "64f000000000000000000013",
+    "startDate": "2030-01-01T00:00:00.000Z",
+    "endDate": "2030-01-01T00:00:00.000Z",
+    "packageTypeCode": "10",
+    "packageSizeKg": 10,
+    "totalPackages": 100,
+    "totalQuantity": 1000,
+    "deliveredQuantity": 0,
+    "reservedQuantity": 0,
+    "pricePerKg": 1000,
+    "allowPriceReconfirmation": false,
+    "currency": "USD",
+    "status": "active",
+    "modality": "fixed",
+    "office": "USA",
+    "createdBy": "64f000000000000000000014",
+    "createdAt": "2030-01-01T00:00:00.000Z",
+    "updatedAt": "2030-01-01T00:00:00.000Z",
+    "__v": 0,
+    "remainingQuantity": 1000,
+    "availableQuantity": 1000,
+    "deliveredPackages": 0,
+    "remainingPackages": 100,
+    "id": "64f000000000000000000010",
+    "daysUntilExpiry": 10,
+    "completionPercentage": 0
+  },
+  {
+    "_id": "64f000000000000000000015",
+    "contractNumber": "Example contractNumber",
+    "__v": 0,
+    "allowPriceReconfirmation": false,
+    "clientId": {
+      "_id": "64f000000000000000000016",
+      "name": "Example name"
+    },
+    "createdAt": "2030-01-01T00:00:00.000Z",
+    "createdBy": "64f000000000000000000017",
+    "currency": "USD",
+    "deliveredQuantity": 500,
+    "endDate": "2030-01-01T00:00:00.000Z",
+    "modality": "allocated",
+    "office": "USA",
+    "pricePerKg": 1000,
+    "productId": "64f000000000000000000018",
+    "reservedQuantity": 0,
+    "startDate": "2030-01-01T00:00:00.000Z",
+    "status": "active",
+    "totalQuantity": 2000,
+    "updatedAt": "2030-01-01T00:00:00.000Z",
+    "remainingQuantity": 1500,
+    "availableQuantity": 1500,
+    "deliveredPackages": 0,
+    "remainingPackages": 0,
+    "id": "64f000000000000000000015",
+    "daysUntilExpiry": 20,
+    "completionPercentage": 25
+  }
+]
