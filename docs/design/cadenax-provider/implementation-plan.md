@@ -1,13 +1,11 @@
 # Cadenax Provider — Implementation Plan
 
 > **Design**: [`feature-design.md`](./feature-design.md) · **Issue**: `matesjara/xcale-mcp-server#56` (onboard Cadenax as an api_key provider) · **Epic**: `matesjara/xcale-backend#602` (Cadenax integration)
-> **Last Updated**: 2026-11-23
+> **Last Updated**: 2026-12-18
 
 ## Meta-description
 
-A self-contained provider at `src/providers/cadenax/`, built in three slices that each end in a PR to `dev`: the read-only provider (this plan's S1, built), the write tools (S2) and the sync pull (S3). Between S1 and the rest sits one gate that is not code: the first calls with a real development key, which turn the Documented facts of the design's §7 into an API contract.
-
-There is no `api-contract.md` yet, on purpose: an unobserved wire fact defers the contract, it never enters it provisionally.
+A self-contained provider at `src/providers/cadenax/`, built in three slices that each end in a PR to `dev`: the read-only provider (this plan's S1, built), the write tools (S2) and the sync pull (S3). Between S1 and the rest sits one gate that is not code: the first calls with a real development key, which turned the Documented facts of the design's §7 into [`api-contract.md`](api-contract.md), observed against Cadenax staging on 2026-12-15. What was not observed stays labelled Documented there.
 
 ## Reality check — what was read
 
@@ -16,7 +14,7 @@ There is no `api-contract.md` yet, on purpose: an unobserved wire fact defers th
 | Cadenax's shipped contract | `CofinetCol/cofinet-backend` `main` at `bf7ce56`: PRD #399, PRs #400 and #411, ADR 0026 and 0027, the two xcale runbooks, the OpenAPI                                                                                                                            |
 | Cadenax's source           | `middleware/auth.ts`, `apiKeyPrincipalGuard.ts`, `idempotency.ts`, `routes/syncRoutes.ts`, `routes/userRoutes.ts`, `models/ApiKey.ts`, `services/apiKeyService.ts`, the lot, reservation, contract, company and contact controllers, `utils/domainErrorCodes.ts` |
 | This server's patterns     | `providers/toteat`, `providers/cloudbeds/manifest.ts`, `providers/avirato`, `core/tool.ts`, `core/pagination.ts`, `core/http.ts`, `core/provider-factory.ts`, `core/provider-port.ts`                                                                            |
-| Not read, not called       | The live API. No key exists.                                                                                                                                                                                                                                     |
+| Observed                   | Cadenax staging, 2026-12-15, with a read-only agent key of one office (`api-contract.md`). Production was never called.                                                                                                                                          |
 
 Two things the reading turned up that the plan depends on:
 
@@ -35,7 +33,7 @@ src/providers/cadenax/
   tools.ts           NEW  2 control-plane tools + 11 published reads
   provider.ts        NEW  factory with DI; default instance reads CADENAX_BASE_URL
   index.ts           NEW  re-exports
-  __fixtures__/      NEW  Documented shapes, with a README saying so
+  __fixtures__/      NEW  anonymized recordings; the README names what is still Documented
   __tests__/         NEW  cadenax.test.ts, errors.test.ts
 src/providers/index.ts   MODIFIED  one line
 src/config.ts            MODIFIED  optional cadenaxBaseUrl
@@ -71,7 +69,7 @@ Nothing under `src/core`, `src/protocol` or `src/auth`; no dependency; no shared
 
 ### `tools.ts` — NEW
 
-`buildCadenaxTools(client)`. Control plane: `whoami` (refuses a non-key profile and any office count but one), `resolve_staff_by_phone` (`404` → `{ found: false }`). Published, all `audience: 'operator'` and `readOnly: true`: the eleven reads of the design's §6.1; every client-record tool declares `identityPolicy: { mode: 'subject-scoped' }`. Ids are 24-hex strings; dates are real ISO calendar dates. A private `listPage` maps Cadenax's list envelope to the paginated helper's result.
+`buildCadenaxTools(client)`. Control plane: `whoami` (refuses a non-key profile, any office count but one and a key whose purpose is not `agent`), `resolve_staff_by_phone` (a `404` carrying Cadenax's JSON `{ error }` → `{ found: false }`; any other 404 fails). Published, all `audience: 'operator'` and `readOnly: true`: the eleven reads of the design's §6.1; every client-record tool declares `identityPolicy: { mode: 'subject-scoped' }`. Ids are 24-hex strings; dates are real ISO calendar dates. A private `listPage` maps Cadenax's list envelope to the paginated helper's result.
 
 ### `provider.ts` / `index.ts` — NEW
 
@@ -83,12 +81,12 @@ One registry line; one optional config field and its documented variable.
 
 ## Vertical slices
 
-| Slice | Scope                                                                                               | Issue                                                                          | State                        |
-| :---- | :-------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------- | :--------------------------- |
-| S1    | Everything above: auth, probe and discovery, staff lookup, eleven reads, tests, the two design docs | `matesjara/xcale-mcp-server#56` (onboard Cadenax as an api_key provider)       | Built; PR to `dev`           |
-| S1.1  | First observed calls: recorded fixtures, corrections, `api-contract.md`                             | `matesjara/xcale-mcp-server#232` (first observed calls with a development key) | Waits on Mateo minting a key |
-| S2    | Write tools, acting for a named staff member, idempotent creates                                    | `matesjara/xcale-mcp-server#233` (Cadenax write tools)                         | Parked: S1.1 and a CPO call  |
-| S3    | The sync pull over `GET /sync/changes`                                                              | `matesjara/xcale-mcp-server#234` (the sync cursor tool)                        | Parked: S1.1 and a CTO call  |
+| Slice | Scope                                                                                               | Issue                                                                          | State                       |
+| :---- | :-------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------- | :-------------------------- |
+| S1    | Everything above: auth, probe and discovery, staff lookup, eleven reads, tests, the two design docs | `matesjara/xcale-mcp-server#56` (onboard Cadenax as an api_key provider)       | Built; PR to `dev`          |
+| S1.1  | First observed calls: recorded fixtures, corrections, `api-contract.md`                             | `matesjara/xcale-mcp-server#232` (first observed calls with a development key) | Done 2026-12-15 (closed)    |
+| S2    | Write tools, acting for a named staff member, idempotent creates                                    | `matesjara/xcale-mcp-server#233` (Cadenax write tools)                         | Parked: S1.1 and a CPO call |
+| S3    | The sync pull over `GET /sync/changes`                                                              | `matesjara/xcale-mcp-server#234` (the sync cursor tool)                        | Parked: S1.1 and a CTO call |
 
 Consumer side, in `xcale-backend`, as sub-issues of the epic: `#3931` (register Cadenax as a credential toolbox), `#3932` (closed-audience agents), `#3933` (writes from WhatsApp), `#3934` (lifecycle milestones and the forward window), `#3935` (Cadenax as a nightly sync source). Gateway before backend on every release.
 
@@ -104,5 +102,5 @@ S1 is one builder in one worktree. S1.1 is one session with the key in its envir
 - [x] `PROVIDER_AUTH_EXPIRED` only for a dead key; every call through the one unwrap; no key, URL or raw body in a message.
 - [x] Registered in `PROVIDERS`; `schemaVersion` and `providerVersion` set.
 - [x] Conformance, every error path, the office-scope and containment tests; `tsc`, Prettier and the full suite green; the catalog and `tools/list` through `scripts/contract-probe.mjs --provider cadenax`.
-- [ ] **Fixtures are recordings** — not yet: they are Documented shapes, and the bad-token path against the live API was not run. Both are S1.1, and S1 does not go to `main` before it.
+- [x] **Fixtures are recordings** — observed 2026-12-15 (S1.1, closed), except `whoami-two-offices.json`, which stays Documented.
 - [x] The footprint held; the consumer checklist filed as `matesjara/xcale-backend#3931`.

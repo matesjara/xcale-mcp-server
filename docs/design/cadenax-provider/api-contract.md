@@ -1,6 +1,6 @@
 # Cadenax provider — API contract
 
-**Last modified:** 2026-12-15 · **Status:** Observed against Cadenax staging · Feature design:
+**Last modified:** 2026-12-18 · **Status:** Observed against Cadenax staging · Feature design:
 [`feature-design.md`](feature-design.md) · Epic: matesjara/xcale-backend#602 (Cadenax integration) ·
 Observed in matesjara/xcale-mcp-server#232 (first observed calls).
 
@@ -47,7 +47,7 @@ Bodies are returned **as Cadenax sent them**; only list envelopes are mapped ont
 | `mcp_cadenax_get_contract`            | `GET /contracts/{id}?includeDeliveries=` | the contract, bare                                                                              |
 | `mcp_cadenax_search_deliveries`       | `GET /deliveries/search`                 | list envelope plus `totals: [{ currency, value, freightValue, totalValue, quantityKg, count }]` |
 | `mcp_cadenax_get_delivery`            | `GET /deliveries/{id}`                   | the delivery order, bare                                                                        |
-| `mcp_cadenax_search_companies`        | `GET /companies/search` (no office)      | list envelope — one client book across offices (cofinet-backend#787)                            |
+| `mcp_cadenax_search_companies`        | `GET /companies/search` (no office)      | list envelope — clients with a Cartera in the connection's office (see below)                   |
 | `mcp_cadenax_search_contacts`         | `GET /contacts/search` (no office)       | list envelope; `companyId` narrows to one company                                               |
 
 **List envelope:** `{ success: true, data: [...], pagination: { page, limit, total, totalPages } }`. The tool's
@@ -57,17 +57,25 @@ Bodies are returned **as Cadenax sent them**; only list envelopes are mapped ont
 **Filters observed to narrow** (USA, 2026-12-15): lots `lotStatus=physical` (87 of 179),
 `isAvailableForReservation=true&availableStock_gt=0` (139), `sort`/`order`; reservations `status=active` (74 of 2,372);
 contracts `status=active` (13 of 19); contacts `companyId`. Reservations `status=expired` returns none, as the design
-says (Cadenax never writes `expired`). An unknown `sort` value is ignored silently, which is why each tool's `sort` is a
+says (Cadenax never writes `expired`), so the tool's `status` does not offer it. An unknown `sort` value is ignored silently, which is why each tool's `sort` is a
 closed enum.
 
-**Every row of an office-scoped search carried `office: "USA"`.** Companies and contacts are not office-scoped.
+**Every row of an office-scoped search carried `office: "USA"`.** Companies and contacts take no `office` parameter.
+
+**The client book.** The 2026-12-15 observation (matesjara/xcale-mcp-server#232) recorded `companies/search` and
+`contacts/search` reading one client book shared by every office. Cadenax's `main` has narrowed both since: for any key
+not bound to a super administrator, `searchCompanies` and `searchContacts` return only the clients holding a Cartera
+(portfolio) in the key's office(s) (`isPortfolioScopedPrincipal`; cofinet-backend#838, merged to staging 2026-11-26;
+issues #787 and #793). The narrowing is **to be re-observed** against staging; until then the tool descriptions say
+results are the clients with a portfolio in the connection's office and that a client not found may belong to another
+office.
 
 ## Control-plane tools (not in `tools/list`)
 
-| Tool                                 | Cadenax call                         | Answer                                                                                             |
-| :----------------------------------- | :----------------------------------- | :------------------------------------------------------------------------------------------------- |
-| `mcp_cadenax_whoami`                 | `GET /auth/me`                       | the principal above                                                                                |
-| `mcp_cadenax_resolve_staff_by_phone` | `GET /users/by-phone?phone=&office=` | `404 { error }` for every "no" → `{ found: false }` (observed); a match → `{ found: true, staff }` |
+| Tool                                 | Cadenax call                         | Answer                                                                                                                                                                  |
+| :----------------------------------- | :----------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mcp_cadenax_whoami`                 | `GET /auth/me`                       | the principal above; a key whose `purpose` is not `agent` is refused (a sync key is the later `cadenax-sync` entry)                                                     |
+| `mcp_cadenax_resolve_staff_by_phone` | `GET /users/by-phone?phone=&office=` | `404 { error }` (Cadenax's JSON) for every "no" → `{ found: false }` (observed); any other 404 — HTML, empty body — stays a failure; a match → `{ found: true, staff }` |
 
 Both answers were observed. A match is `200 { data: { id, name, role, isActive, assignedOffices: ["<code>", …] } }`
 (offices as plain codes), returned as `{ found: true, staff }`. Cadenax matches on the user's `phoneE164`, which only its
@@ -81,7 +89,7 @@ was never backfilled reads `found: false`. Run on staging on 2026-12-15; product
 | 400    | `{ success: false, error: "Validation failed", message: "<why>", details: [<field errors>] }` | `INVALID_INPUT`, message `… Validation failed: <why>` |
 | 401    | `{ error: "Invalid or expired API key" }`                                                     | `PROVIDER_AUTH_EXPIRED` (reconnect)                   |
 | 403    | `{ error }` — another office on `/users/by-phone`                                             | `PROVIDER_ERROR` (never reconnect)                    |
-| 404    | `{ error: "Lot not found" }`; a malformed id adds `path` and `requestId`                      | the core's not-found                                  |
+| 404    | `{ error: "Lot not found" }`; a malformed id adds `path` and `requestId`                      | `PROVIDER_ERROR`                                      |
 
 No observed body carried `details.code`; the machine-code path stays Documented (ADR 0026 clause 9). A message never
 forwards a sentence that names a key: any `cof_<env>_` prefix, staging's `cof_stag_` included, or `x-api-key`.

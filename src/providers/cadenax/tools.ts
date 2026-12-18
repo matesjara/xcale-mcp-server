@@ -11,6 +11,20 @@ import { SLUG } from './manifest';
 
 const tool = toolFactory<CadenaxContext>();
 
+/**
+ * Whether a failure body is Cadenax's own JSON error, `{ error: "<sentence>" }`. Only Cadenax's
+ * handlers answer that shape; an Express `404 Cannot GET` (a wrong route or base URL) is HTML and an
+ * empty body is nobody's answer, so neither may pass for a "no".
+ */
+function isCadenaxJsonError(body: string): boolean {
+  try {
+    const parsed = JSON.parse(body) as { error?: unknown } | null;
+    return !!parsed && typeof parsed === 'object' && typeof parsed.error === 'string';
+  } catch {
+    return false;
+  }
+}
+
 const noArgs = z.object({}).strict();
 
 /** A Cadenax document id (a MongoDB ObjectId). One path segment, and never anything else. */
@@ -100,7 +114,8 @@ export function buildCadenaxTools(
         'person, `sync` is read-only), environment, expiry, and the office it reaches with that ' +
         "office's migration state and default currency. The cheapest call that proves a key, and " +
         'the one that names the office a connection works in. Refuses a key that reaches more ' +
-        'than one office: a connection is one key in one office.',
+        'than one office (a connection is one key in one office) and a key whose purpose is not ' +
+        '`agent`.',
       input: noArgs,
       controlPlane: true,
       readOnly: true,
@@ -108,7 +123,11 @@ export function buildCadenaxTools(
         const outcome = unwrapCadenax(await client.get(['auth', 'me'], ctx.request), 'whoami');
         if (!outcome.ok) return outcome;
 
-        const profile = outcome.data as { kind?: unknown; assignedOffices?: unknown };
+        const profile = outcome.data as {
+          kind?: unknown;
+          purpose?: unknown;
+          assignedOffices?: unknown;
+        };
         // A human session answers this endpoint with a user profile; only a key connects.
         if (profile.kind !== 'api_key' || !Array.isArray(profile.assignedOffices)) {
           return err(
@@ -127,6 +146,16 @@ export function buildCadenaxTools(
             `This Cadenax key reaches ${profile.assignedOffices.length} offices` +
               (codes.length > 0 ? ` (${codes.join(', ')})` : '') +
               '; a connection needs a key scoped to exactly one office.',
+          );
+        }
+        // A `sync` key belongs to the later `cadenax-sync` entry; connecting it here would overwrite
+        // the agent's connection with a key that cannot act for a person.
+        if (profile.purpose !== 'agent') {
+          const purpose = typeof profile.purpose === 'string' ? profile.purpose : 'unknown';
+          return err(
+            ProviderErrorCode.PROVIDER_ERROR,
+            `This Cadenax key has purpose "${purpose}", not "agent": a sync key belongs to the ` +
+              'sync connection, not to the agent connection. Connect an agent key.',
           );
         }
         return ok(profile);
@@ -154,9 +183,12 @@ export function buildCadenaxTools(
           phone: args.phone,
           office: ctx.metadata.office,
         });
-        // Cadenax answers 404 for every "no", on purpose: it never hints that a number is real
-        // somewhere else. That is the question's answer, so it is a success here.
-        if (!res.ok && res.status === 404) return ok({ found: false });
+        // Cadenax answers 404 `{ error }` for every "no", on purpose: it never hints that a number is
+        // real somewhere else. That is the question's answer, so it is a success here. Any other 404
+        // (HTML from a wrong route or base URL, an empty body) is a failure: fail closed.
+        if (!res.ok && res.status === 404 && isCadenaxJsonError(res.body)) {
+          return ok({ found: false });
+        }
         const outcome = unwrapCadenax(res, 'resolve staff by phone');
         if (!outcome.ok) return outcome;
         const staff = (outcome.data as { data?: unknown }).data;
@@ -232,11 +264,11 @@ export function buildCadenaxTools(
         "Search the lot reservations of the connection's office. Narrow by client (`clientId`, a " +
         'company id), contract, status, an expiry window (`expiryFrom`/`expiryTo`) or ' +
         '`expiringWithinDays` for what is about to lapse. A reservation that ran out of time ' +
-        'reads `cancelled`: Cadenax does not produce `expired`.',
+        'reads `cancelled`: Cadenax never produces `expired`, so it is not a status to ask for.',
       input: z
         .object({
           q,
-          status: z.enum(['active', 'partial', 'fulfilled', 'expired', 'cancelled']).optional(),
+          status: z.enum(['active', 'partial', 'fulfilled', 'cancelled']).optional(),
           clientId: objectId.optional(),
           contractId: objectId.optional(),
           expiryFrom: isoDate.optional(),
@@ -420,14 +452,14 @@ export function buildCadenaxTools(
     }),
 
     // -----------------------------------------------------------------------
-    // Clients — Cadenax keeps one client book for every office
+    // Clients — Cadenax narrows them by Cartera (portfolio) to the connection's office
     // -----------------------------------------------------------------------
     definePaginatedList<z.ZodObject<z.ZodRawShape>, unknown, CadenaxContext>({
       name: `mcp_${SLUG}_search_companies`,
       description:
-        'Search client companies by name, country, sector, email or address. Cadenax keeps ONE ' +
-        'client book across all of its offices, so a result may be a client another office ' +
-        'works with. The `_id` of a company is the `clientId` the other searches take.',
+        'Search client companies by name, country, sector, email or address. Results are the ' +
+        "clients with a portfolio (Cartera) in the connection's office; a client not found may " +
+        'belong to another office. The `_id` of a company is the `clientId` the other searches take.',
       input: z
         .object({
           q,
@@ -454,8 +486,9 @@ export function buildCadenaxTools(
       name: `mcp_${SLUG}_search_contacts`,
       description:
         'Search the people at client companies by name, email, phone or role; `companyId` lists ' +
-        "one company's contacts. Like companies, contacts belong to one client book across all " +
-        'offices.',
+        "one company's contacts. Like companies, results are the contacts of clients with a " +
+        "portfolio (Cartera) in the connection's office; a contact not found may belong to a " +
+        'client of another office.',
       input: z.object({ q, companyId: objectId.optional(), order }).strict(),
       audience: AUDIENCE,
       readOnly: true,

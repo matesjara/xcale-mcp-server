@@ -156,6 +156,24 @@ describe('cadenax provider — whoami', () => {
     expect((r as { message: string }).message).toContain('2 offices (USA, EUROPE)');
   });
 
+  it('refuses a sync-purpose key, which belongs to the later sync connection', async () => {
+    const provider = createCadenaxProvider({
+      fetchImpl: fakeFetch({
+        body: { ...whoami, purpose: 'sync', assignedOffices: whoami.assignedOffices },
+      }),
+    });
+    const r = await provider.callTool('mcp_cadenax_whoami', {}, ctx);
+    expect(r).toMatchObject({ kind: 'error', code: ProviderErrorCode.PROVIDER_ERROR });
+    expect((r as { message: string }).message).toContain('purpose "sync", not "agent"');
+  });
+
+  it('refuses a key with no purpose', async () => {
+    const { purpose: _purpose, ...noPurpose } = whoami;
+    const provider = createCadenaxProvider({ fetchImpl: fakeFetch({ body: noPurpose }) });
+    const r = await provider.callTool('mcp_cadenax_whoami', {}, ctx);
+    expect(r).toMatchObject({ kind: 'error', code: ProviderErrorCode.PROVIDER_ERROR });
+  });
+
   it('refuses the profile of a human session: only a key connects', async () => {
     const provider = createCadenaxProvider({
       fetchImpl: fakeFetch({ body: { _id: ID, email: 'someone@example.com', role: 'admin' } }),
@@ -217,6 +235,23 @@ describe('cadenax provider — resolve_staff_by_phone', () => {
       ctx,
     );
     expect(r).toMatchObject({ kind: 'success', data: { found: false } });
+  });
+
+  it("keeps a 404 that is not Cadenax's own JSON error a failure (wrong route, wrong base URL)", async () => {
+    for (const body of [
+      '<!DOCTYPE html><pre>Cannot GET /api/users/by-phone</pre>',
+      '',
+      '{}',
+      '[]',
+    ]) {
+      const provider = createCadenaxProvider({ fetchImpl: fakeFetch({ status: 404, body }) });
+      const r = await provider.callTool(
+        'mcp_cadenax_resolve_staff_by_phone',
+        { phone: '3000000000' },
+        ctx,
+      );
+      expect(r, body).toMatchObject({ kind: 'error' });
+    }
   });
 
   it('never turns a failure into "not staff": a caller that fails closed must see it', async () => {
@@ -317,7 +352,7 @@ describe('cadenax provider — office scope', () => {
     expect(capture).toHaveLength(0);
   });
 
-  it('searches the one client book without an office, as Cadenax keeps it', async () => {
+  it('searches clients without an office: Cadenax narrows them by Cartera on its side', async () => {
     for (const [name, path] of [
       ['mcp_cadenax_search_companies', '/api/companies/search'],
       ['mcp_cadenax_search_contacts', '/api/contacts/search'],
