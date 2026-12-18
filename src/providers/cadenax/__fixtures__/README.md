@@ -1,7 +1,7 @@
 # Cadenax fixtures
 
 **Recorded** on 2026-12-15 against Cadenax staging with a `cof_stag_` key of the USA office, then anonymized: ids
-replaced, names, contacts and money values faked, lists cut to two rows. The contract they come from is
+replaced, names, contacts and money values faked, lists cut to two rows. The recordings of Cofinet's reservation and expiring contracts were further scrubbed: warehouse, country, origin, variety and process names, stock and contract quantities, package sizes, sequence numbers and every date were replaced with visibly fake values (dates all `2030-01-01`), keeping each shape. The contract they come from is
 `docs/design/cadenax-provider/api-contract.md`.
 
 | Fixture                                         | Kind                                                       |

@@ -54,21 +54,24 @@ Bodies are returned **as Cadenax sent them**; only list envelopes are mapped ont
 `page`/`pageSize` (default 1/25, at most 100) go out as `page`/`limit`; the result is
 `{ items, page, pageSize, totalPages, totalResults, hasMore }`.
 
-**Filters observed to narrow** (USA, 2026-12-15): lots `lotStatus=physical` (87 of 179),
-`isAvailableForReservation=true&availableStock_gt=0` (139), `sort`/`order`; reservations `status=active` (74 of 2,372);
-contracts `status=active` (13 of 19); contacts `companyId`. Reservations `status=expired` returns none, as the design
+**Filters observed to narrow** (USA, 2026-12-15): lots `lotStatus=physical`,
+`isAvailableForReservation=true&availableStock_gt=0`, `sort`/`order`; reservations `status=active`;
+contracts `status=active`; contacts `companyId`. Reservations `status=expired` returns none, as the design
 says (Cadenax never writes `expired`), so the tool's `status` does not offer it. An unknown `sort` value is ignored silently, which is why each tool's `sort` is a
 closed enum.
 
 **Every row of an office-scoped search carried `office: "USA"`.** Companies and contacts take no `office` parameter.
 
 **The client book.** The 2026-12-15 observation (matesjara/xcale-mcp-server#232) recorded `companies/search` and
-`contacts/search` reading one client book shared by every office. Cadenax's `main` has narrowed both since: for any key
-not bound to a super administrator, `searchCompanies` and `searchContacts` return only the clients holding a Cartera
-(portfolio) in the key's office(s) (`isPortfolioScopedPrincipal`; cofinet-backend#838, merged to staging 2026-11-26;
-issues #787 and #793). The narrowing is **to be re-observed** against staging; until then the tool descriptions say
-results are the clients with a portfolio in the connection's office and that a client not found may belong to another
-office.
+`contacts/search` as one client book shared by every office, with no counts kept. Cadenax's source says otherwise: for any
+key not bound to a super administrator, `searchCompanies` and `searchContacts` return only the clients holding a Cartera
+(portfolio) in the key's office(s) (`isPortfolioScopedPrincipal`; cofinet-backend#838, merged to staging and to its
+`main` on 2026-11-26, 19 days before the observation; issues #787 and #793). The test key was role `sales`, one office,
+not a super administrator, so **the live observation disagrees with the source and the cause is unknown** (a staging
+deployment lag, or a shared book assumed rather than measured). The live observation has not confirmed the source. The
+tool descriptions state the source's behaviour (results are the clients with a portfolio in the connection's office; a
+client not found may belong to another office); a re-observation with a `sales` key is tracked as a prod-task in this
+repo.
 
 ## Control-plane tools (not in `tools/list`)
 

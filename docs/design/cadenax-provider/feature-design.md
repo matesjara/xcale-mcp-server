@@ -5,7 +5,7 @@
 > **Owner**: Mateo · **Issue**: `matesjara/xcale-mcp-server#56` (onboard Cadenax as an api_key provider) · **Epic**: `matesjara/xcale-backend#602` (Cadenax integration — internal WhatsApp agent + CRM sync)
 > **Status**: Draft
 > **Target Release**: Phase 1, the read-only provider. Writes and the sync pull are their own slices.
-> **Last Updated**: 2026-11-23
+> **Last Updated**: 2026-12-18
 
 ---
 
@@ -55,16 +55,16 @@
 
 ### ✅ Must Have — Phase 1 (this slice)
 
-- [ ] `api_key` auth in `X-API-Key`, `forwarded`.
-- [ ] `mcp_cadenax_whoami` as `connectionProbe` and `contextDiscovery` (control plane).
-- [ ] `mcp_cadenax_resolve_staff_by_phone` (control plane).
-- [ ] Eleven published read tools (§6.1).
-- [ ] Errors through one unwrap, with Cadenax's `details.code` and sentence.
+- [x] `api_key` auth in `X-API-Key`, `forwarded`.
+- [x] `mcp_cadenax_whoami` as `connectionProbe` and `contextDiscovery` (control plane).
+- [x] `mcp_cadenax_resolve_staff_by_phone` (control plane).
+- [x] Eleven published read tools (§6.1).
+- [x] Errors through one unwrap, with Cadenax's `details.code` and sentence.
 
 ### 🟡 Should Have — later slices
 
 - [ ] Write tools acting for a named staff member (`matesjara/xcale-mcp-server#233`, Cadenax write tools).
-- [ ] The sync pull over `GET /sync/changes` (`matesjara/xcale-mcp-server#234`, the sync cursor tool).
+- [ ] The sync pull over `GET /sync/changes`, in its own `cadenax-sync` provider (`matesjara/xcale-mcp-server#234`, rescoped).
 
 ### ⛔ Won't Have
 
@@ -112,22 +112,22 @@ The consumer shows one field, the API key. It calls `whoami`; the answer carries
 
 **D** = Documented (read from Cadenax's source, tests or OpenAPI at `bf7ce56`). The wire was **Observed** against Cadenax staging on 2026-12-15, every read and its errors; where it differs from the rows below, [`api-contract.md`](api-contract.md) is the truth. What was not observed (writes, the sync feed, a multi-office key) is named there.
 
-| #   | Fact                                                                                                                                                                                                                           | Status | Source                                                         |
-| :-- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----- | :------------------------------------------------------------- |
-| 1   | Base URLs: production `https://api-cofinet.cadenax.com/api`, staging `https://staging-api-cofinet.cadenax.com/api`                                                                                                             | D      | OpenAPI `servers`                                              |
-| 2   | An integration authenticates with `X-API-Key`; an unknown, revoked or expired key answers `401 { error: "Invalid or expired API key" }`                                                                                        | D      | `src/middleware/auth.ts`                                       |
-| 3   | `GET /auth/me` for a key answers `{ kind: "api_key", keyId, name, role, purpose, environment, expiresAt, assignedOffices: [{ code, name, isActive, migrationState, defaultCurrency }] }`                                       | D      | `apiKeyService.getPrincipalProfile`, `authMe.apiKey` test      |
-| 4   | A key with no declared offices is answered with every active office; "all" and "several" are the same shape                                                                                                                    | D      | Cadenax ADR 0026 clause 2, same test                           |
-| 5   | `role` is `admin`/`manager`/`sales`/`viewer`; `purpose` is `agent` (writes for a named person) or `sync` (never writes); `environment` is `production`/`staging`/`development`                                                 | D      | `src/models/ApiKey.ts`                                         |
-| 6   | Transactional endpoints require `?office=CODE`, validated against the key; another office is `403 { error: "Access denied for this office" }`                                                                                  | D      | `lotController`, `reservationController`, `contractController` |
-| 7   | `/contracts/expiring` and `/contracts/{id}` require `office` though the OpenAPI does not list the parameter                                                                                                                    | D      | `contractController`                                           |
-| 8   | Search endpoints answer `{ success, data: [...], pagination: { page, limit, total, totalPages } }` and take `page` and `limit`                                                                                                 | D      | OpenAPI                                                        |
-| 9   | Detail envelopes differ: `{ lot }`, `{ success, reservation }`, `{ success, contract, deliveries? }`, a bare delivery object, a plain array for `/contracts/expiring` (observed)                                               | D      | OpenAPI                                                        |
-| 10  | `/companies/search` and `/contacts/search` take no office. Observed 2026-12-15 as one book shared by every office; Cadenax's `main` narrows both by Cartera for a key not bound to a super administrator (cofinet-backend#838) | D, O   | `companyController`, `contactController`; to be re-observed    |
-| 11  | `GET /users/by-phone?phone=&office=` answers `{ data: { id, name, role, isActive, assignedOffices } }`, or `404` for every "no"; the phone is normalized by Cadenax                                                            | D      | `src/routes/userRoutes.ts`, `userController.getUserByPhone`    |
-| 12  | Errors are `{ error: "<sentence>", details?: { code } }`; the code is never at the root                                                                                                                                        | D      | Cadenax ADR 0026 clause 9                                      |
-| 13  | `403 API_KEY_SCOPE_UNRESOLVED` (every office of the key is inactive), `403 API_KEY_READ_ONLY_PURPOSE`, `503 OFFICE_DIRECTORY_UNAVAILABLE`, `423 OFFICE_MIGRATION_MIRROR_READ_ONLY` on writes                                   | D      | OpenAPI `ApiKeyAuth` description                               |
-| 14  | A reservation that ran out of time reads `cancelled`; `expired` is unreachable (`CofinetCol/cofinet-backend#397`)                                                                                                              | D      | PRD #399 §2                                                    |
+| #   | Fact                                                                                                                                                                                                                                                                                                                                | Status | Source                                                           |
+| :-- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----- | :--------------------------------------------------------------- |
+| 1   | Base URLs: production `https://api-cofinet.cadenax.com/api`, staging `https://staging-api-cofinet.cadenax.com/api`                                                                                                                                                                                                                  | D      | OpenAPI `servers`                                                |
+| 2   | An integration authenticates with `X-API-Key`; an unknown, revoked or expired key answers `401 { error: "Invalid or expired API key" }`                                                                                                                                                                                             | D      | `src/middleware/auth.ts`                                         |
+| 3   | `GET /auth/me` for a key answers `{ kind: "api_key", keyId, name, role, purpose, environment, expiresAt, assignedOffices: [{ code, name, isActive, migrationState, defaultCurrency }] }`                                                                                                                                            | D      | `apiKeyService.getPrincipalProfile`, `authMe.apiKey` test        |
+| 4   | A key with no declared offices is answered with every active office; "all" and "several" are the same shape                                                                                                                                                                                                                         | D      | Cadenax ADR 0026 clause 2, same test                             |
+| 5   | `role` is `admin`/`manager`/`sales`/`viewer`; `purpose` is `agent` (writes for a named person) or `sync` (never writes); `environment` is `production`/`staging`/`development`                                                                                                                                                      | D      | `src/models/ApiKey.ts`                                           |
+| 6   | Transactional endpoints require `?office=CODE`, validated against the key; another office is `403 { error: "Access denied for this office" }`                                                                                                                                                                                       | D      | `lotController`, `reservationController`, `contractController`   |
+| 7   | `/contracts/expiring` and `/contracts/{id}` require `office` though the OpenAPI does not list the parameter                                                                                                                                                                                                                         | D      | `contractController`                                             |
+| 8   | Search endpoints answer `{ success, data: [...], pagination: { page, limit, total, totalPages } }` and take `page` and `limit`                                                                                                                                                                                                      | D      | OpenAPI                                                          |
+| 9   | Detail envelopes differ: `{ lot }`, `{ success, reservation }`, `{ success, contract, deliveries? }`, a bare delivery object, a plain array for `/contracts/expiring` (observed)                                                                                                                                                    | D      | OpenAPI                                                          |
+| 10  | `/companies/search` and `/contacts/search` take no office. Observed 2026-12-15 as one book shared by every office, but the source (cofinet-backend#838, merged 2026-11-26) narrows both by Cartera for a key not bound to a super administrator; the observation disagrees with the source, cause unknown, and has not confirmed it | D, O   | `companyController`, `contactController`; re-observation tracked |
+| 11  | `GET /users/by-phone?phone=&office=` answers `{ data: { id, name, role, isActive, assignedOffices } }`, or `404` for every "no"; the phone is normalized by Cadenax                                                                                                                                                                 | D      | `src/routes/userRoutes.ts`, `userController.getUserByPhone`      |
+| 12  | Errors are `{ error: "<sentence>", details?: { code } }`; the code is never at the root                                                                                                                                                                                                                                             | D      | Cadenax ADR 0026 clause 9                                        |
+| 13  | `403 API_KEY_SCOPE_UNRESOLVED` (every office of the key is inactive), `403 API_KEY_READ_ONLY_PURPOSE`, `503 OFFICE_DIRECTORY_UNAVAILABLE`, `423 OFFICE_MIGRATION_MIRROR_READ_ONLY` on writes                                                                                                                                        | D      | OpenAPI `ApiKeyAuth` description                                 |
+| 14  | A reservation that ran out of time reads `cancelled`; `expired` is unreachable (`CofinetCol/cofinet-backend#397`)                                                                                                                                                                                                                   | D      | PRD #399 §2                                                      |
 
 **Call context** (`contextSchema`): `{ office: string }` — an office code. Required by every tool but `whoami`.
 
@@ -149,12 +149,12 @@ AD-2 narrows the consumer design's D-2. **Decided by the CTO on 2026-12-18** ([m
 
 ### Risks
 
-| #   | Risk                                                                                                                                            | Mitigation                                                                                                                                               |
-| :-- | :---------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R-1 | The wire differs from the source: a parameter, an envelope, an error body                                                                       | Nothing is released to `main` before the first observed calls (Q-1). The tools return bodies untouched, so only requests and error mapping can be wrong. |
-| R-2 | A client of another office does not show in the client searches: Cadenax narrows them by Cartera (the 2026-12-15 observation saw a shared book) | The descriptions say so. `CofinetCol/cofinet-backend#787` closed completed (#838, #793); re-observe against staging.                                     |
-| R-3 | A filter Cadenax ignores reads as "no results"                                                                                                  | Only parameters its OpenAPI lists are exposed; observed in Q-1.                                                                                          |
-| R-4 | No logo                                                                                                                                         | `logoUrl` is omitted until Cadenax's mark is supplied; a consumer shows its fallback.                                                                    |
+| #   | Risk                                                                                                                                                                                                                  | Mitigation                                                                                                                                                                    |
+| :-- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-1 | The wire differs from the source: a parameter, an envelope, an error body                                                                                                                                             | Nothing is released to `main` before the first observed calls (Q-1). The tools return bodies untouched, so only requests and error mapping can be wrong.                      |
+| R-2 | A client of another office does not show in the client searches: Cadenax's source narrows them by Cartera (#838, merged 2026-11-26); the 2026-12-15 observation saw a shared book, which has not confirmed the source | The descriptions state the source's behaviour. `CofinetCol/cofinet-backend#787` closed completed (#838, #793); a re-observation with a `sales` key is tracked as a prod-task. |
+| R-3 | A filter Cadenax ignores reads as "no results"                                                                                                                                                                        | Only parameters its OpenAPI lists are exposed; observed in Q-1.                                                                                                               |
+| R-4 | No logo                                                                                                                                                                                                               | `logoUrl` is omitted until Cadenax's mark is supplied; a consumer shows its fallback.                                                                                         |
 
 ### Open Questions
 
@@ -162,7 +162,7 @@ AD-2 narrows the consumer design's D-2. **Decided by the CTO on 2026-12-18** ([m
 | :-- | :---------------------------------------------------------------------------------------------------------- | :-------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
 | Q-1 | First observed calls with a development key: record fixtures, correct the provider, write `api-contract.md` | Mateo, then a session | Closed 2026-12-15: `matesjara/xcale-mcp-server#232` (first observed calls with a development key).                                  |
 | Q-2 | Do the client-write tools ship? Cadenax's PRD lists "no creating clients from WhatsApp" as anti-scope       | CPO                   | Open, in `matesjara/xcale-mcp-server#233` (Cadenax write tools)                                                                     |
-| Q-3 | How does one office hold an agent connection and a sync connection, when the identity is the office?        | CTO                   | Open, in `matesjara/xcale-mcp-server#234` (the sync cursor tool)                                                                    |
+| Q-3 | How does one office hold an agent connection and a sync connection, when the identity is the office?        | CTO                   | Decided 2026-12-18: a separate provider entry, `cadenax-sync` (#234 is rescoped to it)                                              |
 | Q-4 | Is AD-2 right, or should a multi-office key connect with an explicit office?                                | CTO                   | Decided 2026-12-18: AD-2 stands ([#602, decision 2](https://github.com/matesjara/xcale-backend/issues/602#issuecomment-7843752508)) |
 
 ## 10. Phasing & Roadmap

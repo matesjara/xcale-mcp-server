@@ -46,7 +46,8 @@ const isoDate = z
 
 /**
  * Every published tool is `operator`: Cadenax is Cofinet's internal book, read by its own staff. The
- * consumer decides who that is (the closed-audience gate) — this is the declaration it reads.
+ * mark is a declaration whose meaning the consumer and the tenant's own configuration decide (see
+ * matesjara/xcale-backend#602); nothing in this server filters by it.
  */
 const AUDIENCE = 'operator' as const;
 

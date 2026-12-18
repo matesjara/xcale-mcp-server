@@ -28,6 +28,7 @@
 
 ### Deploy verification (prod)
 
+- [ ] Deploy verification: re-observe companies/contacts search scope with a sales key (tracked as a prod-task in this repo)
 - [ ] `whoami` with a production key connects one office — ⬜ pending (the first observed calls, matesjara/xcale-mcp-server#232, are done)
 - [ ] The staff-phone backfill on Cadenax's side (`npm run backfill:user-phone-e164`) runs in production; a staff member whose phone was never backfilled reads `found: false` — ⬜ pending
 
@@ -35,6 +36,6 @@
 
 - Write tools → `parked` issue matesjara/xcale-mcp-server#233 (Cadenax write tools)
 - The sync pull → `parked` issue matesjara/xcale-mcp-server#234 (the sync cursor tool)
-- The client book: the 2026-12-15 observation saw one book shared by every office; Cadenax's `main` has since narrowed `companies/search` and `contacts/search` by Cartera to the connection's office (cofinet-backend#838, #787, #793). To be re-observed; the tool descriptions say a client not found may belong to another office.
-- The sync key gets its own provider entry, `cadenax-sync`, later (CTO, 2026-12-18; matesjara/xcale-backend#602)
+- The client book: the 2026-12-15 observation recorded one book shared by every office, but Cadenax's source narrows `companies/search` and `contacts/search` by Cartera to the connection's office (cofinet-backend#838, merged 2026-11-26, before the observation; #787, #793). The observation disagrees with the source, cause unknown; the live observation has not confirmed it. The tool descriptions state the source's behaviour.
+- The sync key gets its own provider entry, `cadenax-sync` (CTO, 2026-12-18; matesjara/xcale-backend#602); #234 is rescoped to it
 - A key that reaches several offices cannot connect (design AD-2), so there is no cross-office agent yet

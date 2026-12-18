@@ -38,7 +38,7 @@ src/providers/cadenax/
 src/providers/index.ts   MODIFIED  one line
 src/config.ts            MODIFIED  optional cadenaxBaseUrl
 .env.example             MODIFIED  CADENAX_BASE_URL
-docs/design/cadenax-provider/   NEW  feature-design.md, implementation-plan.md
+docs/design/cadenax-provider/   NEW  feature-design.md, implementation-plan.md, api-contract.md, ship-log.md
 ```
 
 Nothing under `src/core`, `src/protocol` or `src/auth`; no dependency; no shared test.
@@ -47,7 +47,7 @@ Nothing under `src/core`, `src/protocol` or `src/auth`; no dependency; no shared
 
 ### `manifest.ts` — NEW
 
-`cadenaxManifest`: `slug: 'cadenax'`, `category: 'trading'`, `schemaVersion: '2026-11-23'`, `providerVersion: '0.1.0'`, `connectionProbe: { tool: 'mcp_cadenax_whoami' }`, `contextDiscovery: { key: 'office', tool: 'mcp_cadenax_whoami', resultPath: 'assignedOffices.0.code' }`. No `logoUrl` (design R-4), no `accountContextKeys` (the one required context key is the identity).
+`cadenaxManifest`: `slug: 'cadenax'`, `category: 'trading'`, `schemaVersion: '2026-12-15'`, `providerVersion: '0.1.0'`, `connectionProbe: { tool: 'mcp_cadenax_whoami' }`, `contextDiscovery: { key: 'office', tool: 'mcp_cadenax_whoami', resultPath: 'assignedOffices.0.code' }`. No `logoUrl` (design R-4), no `accountContextKeys` (the one required context key is the identity).
 
 ### `auth.ts` — NEW
 
@@ -81,12 +81,12 @@ One registry line; one optional config field and its documented variable.
 
 ## Vertical slices
 
-| Slice | Scope                                                                                               | Issue                                                                          | State                       |
-| :---- | :-------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------- | :-------------------------- |
-| S1    | Everything above: auth, probe and discovery, staff lookup, eleven reads, tests, the two design docs | `matesjara/xcale-mcp-server#56` (onboard Cadenax as an api_key provider)       | Built; PR to `dev`          |
-| S1.1  | First observed calls: recorded fixtures, corrections, `api-contract.md`                             | `matesjara/xcale-mcp-server#232` (first observed calls with a development key) | Done 2026-12-15 (closed)    |
-| S2    | Write tools, acting for a named staff member, idempotent creates                                    | `matesjara/xcale-mcp-server#233` (Cadenax write tools)                         | Parked: S1.1 and a CPO call |
-| S3    | The sync pull over `GET /sync/changes`                                                              | `matesjara/xcale-mcp-server#234` (the sync cursor tool)                        | Parked: S1.1 and a CTO call |
+| Slice | Scope                                                                                               | Issue                                                                          | State                                                                                       |
+| :---- | :-------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------ |
+| S1    | Everything above: auth, probe and discovery, staff lookup, eleven reads, tests, the two design docs | `matesjara/xcale-mcp-server#56` (onboard Cadenax as an api_key provider)       | Built; PR to `dev`                                                                          |
+| S1.1  | First observed calls: recorded fixtures, corrections, `api-contract.md`                             | `matesjara/xcale-mcp-server#232` (first observed calls with a development key) | Done 2026-12-15 (closed)                                                                    |
+| S2    | Write tools, acting for a named staff member, idempotent creates                                    | `matesjara/xcale-mcp-server#233` (Cadenax write tools)                         | Parked: waits on the closed-audience design, `matesjara/xcale-backend#3932`, and a CPO call |
+| S3    | The sync pull over `GET /sync/changes`                                                              | `matesjara/xcale-mcp-server#234` (the sync cursor tool)                        | Parked: rescoped to a separate `cadenax-sync` provider (CTO, 2026-12-18)                    |
 
 Consumer side, in `xcale-backend`, as sub-issues of the epic: `#3931` (register Cadenax as a credential toolbox), `#3932` (closed-audience agents), `#3933` (writes from WhatsApp), `#3934` (lifecycle milestones and the forward window), `#3935` (Cadenax as a nightly sync source). Gateway before backend on every release.
 
