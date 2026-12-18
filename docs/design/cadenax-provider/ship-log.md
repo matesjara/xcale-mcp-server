@@ -28,9 +28,9 @@
 
 ### Deploy verification (prod)
 
-- [ ] Deploy verification: re-observe companies/contacts search scope with a sales key (tracked as a prod-task in this repo)
-- [ ] `whoami` with a production key connects one office — ⬜ pending (the first observed calls, matesjara/xcale-mcp-server#232, are done)
-- [ ] The staff-phone backfill on Cadenax's side (`npm run backfill:user-phone-e164`) runs in production; a staff member whose phone was never backfilled reads `found: false` — ⬜ pending
+- [ ] Deploy verification: re-observe companies/contacts search scope with a sales key (prod-task matesjara/xcale-mcp-server#256, re-observe the client searches' scope)
+- [ ] `whoami` with a production key connects one office — ⬜ pending, tracked in prod-task matesjara/xcale-mcp-server#257 (the first observed calls, matesjara/xcale-mcp-server#232, are done)
+- [ ] The staff-phone backfill on Cadenax's side (`npm run backfill:user-phone-e164`) runs in production (prod-task matesjara/xcale-mcp-server#257); a staff member whose phone was never backfilled reads `found: false` — ⬜ pending
 
 ## Known gaps at ship
 

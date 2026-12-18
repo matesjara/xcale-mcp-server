@@ -70,8 +70,8 @@ key not bound to a super administrator, `searchCompanies` and `searchContacts` r
 not a super administrator, so **the live observation disagrees with the source and the cause is unknown** (a staging
 deployment lag, or a shared book assumed rather than measured). The live observation has not confirmed the source. The
 tool descriptions state the source's behaviour (results are the clients with a portfolio in the connection's office; a
-client not found may belong to another office); a re-observation with a `sales` key is tracked as a prod-task in this
-repo.
+client not found may belong to another office); a re-observation with a `sales` key is tracked as a prod-task,
+matesjara/xcale-mcp-server#256.
 
 ## Control-plane tools (not in `tools/list`)
 
