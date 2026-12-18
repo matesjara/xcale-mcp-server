@@ -211,14 +211,14 @@ describe('cadenax provider — resolve_staff_by_phone', () => {
 
     const r = await provider.callTool(
       'mcp_cadenax_resolve_staff_by_phone',
-      { phone: '+57 311 7904018' },
+      { phone: '+1 555 010 0100' },
       ctx,
     );
 
     expect(r).toMatchObject({ kind: 'success', data: { found: true, staff: staffByPhone.data } });
     const url = new URL(capture[0]?.url ?? '');
     expect(url.pathname).toBe('/api/users/by-phone');
-    expect(url.searchParams.get('phone')).toBe('+57 311 7904018');
+    expect(url.searchParams.get('phone')).toBe('+1 555 010 0100');
     expect(url.searchParams.get('office')).toBe('USA');
   });
 
