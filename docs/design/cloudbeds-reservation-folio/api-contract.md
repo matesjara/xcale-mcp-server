@@ -22,11 +22,11 @@ What is **not** in this contract, because it is already on `dev`: `list_reservat
 
 | Piece                                                                                     | Status      |
 | :---------------------------------------------------------------------------------------- | :---------- |
-| `mcp_cloudbeds_get_reservation_folio` (tool, client POST to the Accounting host)          | not built   |
-| Descriptions of `list_reservations` and `get_reservation_rate_details` (§2)               | not built   |
-| Manifest: `schemaVersion` and `providerVersion` move (§4)                                 | not built   |
-| Error code `PROVIDER_SCOPE_DENIED` in the closed set (§1.6)                               | not built   |
-| ADR (unnumbered): the closed error set gains `PROVIDER_SCOPE_DENIED` (ADR 0007, additive) | not written |
+| `mcp_cloudbeds_get_reservation_folio` (tool, client POST to the Accounting host)          | built       |
+| Descriptions of `list_reservations` and `get_reservation_rate_details` (§2)               | built       |
+| Manifest: `schemaVersion` and `providerVersion` move (§4)                                 | built       |
+| Error code `PROVIDER_SCOPE_DENIED` in the closed set (§1.6)                               | built       |
+| ADR (unnumbered): the closed error set gains `PROVIDER_SCOPE_DENIED` (ADR 0007, additive) | written     |
 
 ## 1. `mcp_cloudbeds_get_reservation_folio`
 

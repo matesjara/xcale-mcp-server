@@ -228,6 +228,7 @@ const ProviderErrorCode = {
   INVALID_INPUT: 'PROVIDER_INVALID_INPUT',
   UNKNOWN_TOOL: 'PROVIDER_UNKNOWN_TOOL',
   PROVIDER_ERROR: 'PROVIDER_ERROR',
+  SCOPE_DENIED: 'PROVIDER_SCOPE_DENIED',        // valid credential, missing permission — no reconnect
 } as const;                                      // closed set; evolves additively only
 ```
 
