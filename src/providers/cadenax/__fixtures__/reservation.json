@@ -1,0 +1,147 @@
+{
+  "success": true,
+  "reservation": {
+    "_id": "64f000000000000000000008",
+    "reservationNumber": "Example reservationNumber",
+    "office": "USA",
+    "clientId": {
+      "_id": "64f000000000000000000009",
+      "name": "Example name",
+      "country": "Example country",
+      "type": "CLIENT"
+    },
+    "totalQuantity": 10,
+    "totalValue": 1000,
+    "lotAllocations": [
+      {
+        "lotId": {
+          "_id": "64f00000000000000000000a",
+          "sku": "Example sku",
+          "origin": "Example origin",
+          "variety": "Example variety",
+          "process": "Example process",
+          "bagSize": 10,
+          "expectedStock": 0,
+          "physicalStock": 100,
+          "warehouse": "Example warehouse",
+          "productId": {
+            "_id": "64f00000000000000000000b",
+            "name": "Example name",
+            "class": "Example class",
+            "varietal": "Example varietal",
+            "process": "Example process",
+            "origin": "Example origin",
+            "fermentation": "Example fermentation",
+            "basePrice": 1000,
+            "packageTypes": [
+              "Example packageTypes",
+              "Example packageTypes",
+              "Example packageTypes",
+              "Example packageTypes",
+              "Example packageTypes",
+              "Example packageTypes",
+              "Example packageTypes",
+              "Example packageTypes",
+              "Example packageTypes",
+              "Example packageTypes",
+              "Example packageTypes"
+            ]
+          },
+          "lotStatus": "physical",
+          "icoNumber": "Example icoNumber",
+          "cofinetIco": "Example cofinetIco",
+          "initialStock": 100,
+          "expectedAvailableStock": 0,
+          "physicalAvailableStock": 0,
+          "expectedAvailablePackages": 0,
+          "physicalAvailablePackages": 0,
+          "expectedPackages": 0,
+          "physicalPackages": 10,
+          "id": "64f00000000000000000000a"
+        },
+        "allocatedQuantity": 10,
+        "allocatedPackages": 1,
+        "pricePerKg": 1000,
+        "totalValue": 1000,
+        "fulfilledQuantity": 0,
+        "remainingQuantity": 10,
+        "status": "active",
+        "allocationDate": "2030-01-01T00:00:00.000Z",
+        "fulfillmentHistory": [],
+        "spot": true,
+        "_id": "64f00000000000000000000c",
+        "movementId": "64f00000000000000000000d",
+        "movementIds": ["64f00000000000000000000d"],
+        "fulfilledPackages": 0,
+        "remainingPackages": 1,
+        "relatedDeliveries": [
+          {
+            "deliveryId": "64f00000000000000000000e",
+            "deliveryNumber": "Example deliveryNumber",
+            "status": "scheduled",
+            "quantityKg": 10,
+            "packages": 1,
+            "scheduledDate": "2030-01-01T00:00:00.000Z"
+          }
+        ],
+        "storedFulfilledQuantity": 0,
+        "fulfillmentMismatch": false
+      }
+    ],
+    "status": "active",
+    "reservationDate": "2030-01-01T00:00:00.000Z",
+    "expiryDate": "2030-01-01T00:00:00.000Z",
+    "fulfilledQuantity": 0,
+    "remainingQuantity": 10,
+    "createdBy": {
+      "_id": "64f00000000000000000000f",
+      "email": "contact@example.com",
+      "name": "Example name"
+    },
+    "origin": "delivery",
+    "linkedDeliveryId": "64f00000000000000000000e",
+    "createdAt": "2030-01-01T00:00:00.000Z",
+    "updatedAt": "2030-01-01T00:00:00.000Z",
+    "reservationYear": 30,
+    "reservationSequence": 1,
+    "__v": 1,
+    "fulfillmentMismatch": false,
+    "deliveries": [
+      {
+        "_id": "64f00000000000000000000e",
+        "clientId": "64f000000000000000000009",
+        "deliveryNumber": "Example deliveryNumber",
+        "warehouse": "Example warehouse",
+        "scheduledDate": "2030-01-01T00:00:00.000Z",
+        "status": "scheduled",
+        "items": [
+          {
+            "reservationId": "64f000000000000000000008",
+            "allocationId": "64f00000000000000000000c",
+            "lotId": "64f00000000000000000000a",
+            "quantityKg": 10,
+            "packages": 1,
+            "pricePerKg": 1000,
+            "spot": true,
+            "returnedQtyKg": 0,
+            "returnedPackages": 0
+          }
+        ],
+        "notes": "Example notes",
+        "createdAt": "2030-01-01T00:00:00.000Z",
+        "updatedAt": "2030-01-01T00:00:00.000Z",
+        "totalQuantityKg": 10,
+        "itemsCount": 1
+      }
+    ],
+    "allocationSchedule": [
+      {
+        "allocationId": "64f00000000000000000000c",
+        "scheduledPendingQuantity": 10,
+        "availableToSchedule": 0
+      }
+    ],
+    "scheduledPendingTotalKg": 10,
+    "availableToScheduleTotalKg": 0
+  }
+}

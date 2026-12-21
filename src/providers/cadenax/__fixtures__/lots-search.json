@@ -1,0 +1,174 @@
+{
+  "success": true,
+  "data": [
+    {
+      "_id": "64f000000000000000000002",
+      "sku": "Example sku",
+      "origin": "Example origin",
+      "variety": "Example variety",
+      "process": "Example process",
+      "fermentation": "Example fermentation",
+      "pricePerKg": 1000,
+      "pricePerBag": 1000,
+      "unitCost": 1000,
+      "bagSize": 10,
+      "entryDate": "2030-01-01T00:00:00.000Z",
+      "expectedStock": 100,
+      "expectedReservedStock": 0,
+      "initialQuantityKg": 0,
+      "physicalStock": 0,
+      "physicalReservedStock": 0,
+      "office": "USA",
+      "warehouse": "Example warehouse",
+      "isActive": true,
+      "movements": [],
+      "purchaseOrderId": "64f000000000000000000003",
+      "purchaseOrderLineItemIndex": 0,
+      "purchaseOrderNumber": "Example purchaseOrderNumber",
+      "productId": {
+        "_id": "64f000000000000000000004",
+        "name": "Example name",
+        "class": "Example class",
+        "basePrice": 1000
+      },
+      "productName": "Example productName",
+      "lotStatus": "expected",
+      "expectedArrivalDate": "2030-01-01T00:00:00.000Z",
+      "icoNumber": "Example icoNumber",
+      "cofinetContainerNumber": "Example cofinetContainerNumber",
+      "cofinetIco": "Example cofinetIco",
+      "providerId": "64f000000000000000000005",
+      "providerName": "Example providerName",
+      "isAvailableForReservation": true,
+      "reservationNotes": "Example reservationNotes",
+      "receiptHistory": [],
+      "__v": 0,
+      "createdAt": "2030-01-01T00:00:00.000Z",
+      "updatedAt": "2030-01-01T00:00:00.000Z",
+      "xeroIntegration": {
+        "lastSync": "2030-01-01T00:00:00.000Z"
+      },
+      "warehouseReferences": ["Example warehouseReferences", "Example warehouseReferences"],
+      "effectiveFermentation": "Example effectiveFermentation",
+      "provider": "Example provider",
+      "productClass": "Example productClass",
+      "quantities": {
+        "kg": {
+          "initial": 100,
+          "expected": {
+            "total": 100,
+            "available": 100,
+            "reserved": 0
+          },
+          "physical": {
+            "total": 0,
+            "available": 0,
+            "reserved": 0
+          }
+        },
+        "packages": {
+          "step": 1,
+          "expected": {
+            "total": 10,
+            "available": 10,
+            "reserved": 0,
+            "sellable": 10
+          },
+          "physical": {
+            "total": 0,
+            "available": 0,
+            "reserved": 0,
+            "sellable": 0
+          }
+        }
+      }
+    },
+    {
+      "_id": "64f000000000000000000006",
+      "sku": "Example sku",
+      "origin": "Example origin",
+      "variety": "Example variety",
+      "process": "Example process",
+      "pricePerKg": 1000,
+      "pricePerBag": 1000,
+      "unitCost": 1000,
+      "bagSize": 10,
+      "entryDate": "2030-01-01T00:00:00.000Z",
+      "expectedStock": 100,
+      "expectedReservedStock": 0,
+      "initialQuantityKg": 0,
+      "physicalStock": 0,
+      "physicalReservedStock": 0,
+      "office": "USA",
+      "warehouse": "Example warehouse",
+      "isActive": true,
+      "movements": [],
+      "purchaseOrderId": "64f000000000000000000003",
+      "purchaseOrderLineItemIndex": 1,
+      "purchaseOrderNumber": "Example purchaseOrderNumber",
+      "productId": {
+        "_id": "64f000000000000000000007",
+        "name": "Example name",
+        "class": "Example class",
+        "basePrice": 1000
+      },
+      "productName": "Example productName",
+      "lotStatus": "expected",
+      "expectedArrivalDate": "2030-01-01T00:00:00.000Z",
+      "icoNumber": "Example icoNumber",
+      "providerId": "64f000000000000000000005",
+      "providerName": "Example providerName",
+      "isAvailableForReservation": true,
+      "reservationNotes": "Example reservationNotes",
+      "receiptHistory": [],
+      "__v": 0,
+      "createdAt": "2030-01-01T00:00:00.000Z",
+      "updatedAt": "2030-01-01T00:00:00.000Z",
+      "xeroIntegration": {
+        "lastSync": "2030-01-01T00:00:00.000Z"
+      },
+      "cofinetContainerNumber": "Example cofinetContainerNumber",
+      "cofinetIco": "Example cofinetIco",
+      "warehouseReferences": [],
+      "effectiveFermentation": null,
+      "provider": "Example provider",
+      "productClass": "Example productClass",
+      "quantities": {
+        "kg": {
+          "initial": 100,
+          "expected": {
+            "total": 100,
+            "available": 100,
+            "reserved": 0
+          },
+          "physical": {
+            "total": 0,
+            "available": 0,
+            "reserved": 0
+          }
+        },
+        "packages": {
+          "step": 1,
+          "expected": {
+            "total": 10,
+            "available": 10,
+            "reserved": 0,
+            "sellable": 10
+          },
+          "physical": {
+            "total": 0,
+            "available": 0,
+            "reserved": 0,
+            "sellable": 0
+          }
+        }
+      }
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 3,
+    "total": 25,
+    "totalPages": 9
+  }
+}

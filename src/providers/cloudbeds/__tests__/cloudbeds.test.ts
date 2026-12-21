@@ -520,6 +520,54 @@ describe('cloudbeds provider', () => {
     expect(r).toMatchObject({ kind: 'error', code: ProviderErrorCode.INVALID_INPUT });
   });
 
+  // --- sourceID (booking attribution C1, docs/design/cloudbeds-booking-source/api-contract.md) ---
+
+  // Recorded from the tool BEFORE `sourceID` existed (validBooking, propertyID PROP1): the exact bytes
+  // the request body carried. Without `sourceID` the body must stay identical to it.
+  const BODY_BEFORE_SOURCE_ID =
+    'propertyID=PROP1&startDate=2026-08-10&endDate=2026-08-12&guestFirstName=Ana&guestLastName=Gomez&guestCountry=CO&guestZip=110111&guestEmail=ana%40example.com&rooms%5B0%5D%5BroomTypeID%5D=679065&rooms%5B0%5D%5Bquantity%5D=1&rooms%5B0%5D%5BroomRateID%5D=3206090&adults%5B0%5D%5BroomTypeID%5D=679065&adults%5B0%5D%5Bquantity%5D=2&children%5B0%5D%5BroomTypeID%5D=679065&children%5B0%5D%5Bquantity%5D=0&paymentMethod=cash&thirdPartyIdentifier=xtest-1';
+
+  it('create_reservation without sourceID sends the body it sent before the field existed', async () => {
+    const { body } = await captureCreate(validBooking);
+    expect(body.toString()).toBe(BODY_BEFORE_SOURCE_ID);
+    expect(body.has('sourceID')).toBe(false);
+  });
+
+  it('create_reservation hands a primary sourceID to postReservation as given', async () => {
+    const { r, body } = await captureCreate({ ...validBooking, sourceID: 's-1195759' });
+    expect(r).toMatchObject({ kind: 'success' });
+    expect(body.get('sourceID')).toBe('s-1195759');
+  });
+
+  it.each(['ss-12-1', 's-12-1', '', '12'])(
+    'create_reservation rejects sourceID %j by its schema and never reaches the provider',
+    async (sourceID) => {
+      let called = false;
+      const provider = createCloudbedsProvider({
+        fetchImpl: (async () => {
+          called = true;
+          return new Response('{}', { status: 200 });
+        }) as FetchLike,
+      });
+      const r = await provider.callTool(
+        'mcp_cloudbeds_create_reservation',
+        { ...validBooking, sourceID },
+        ctx({ propertyID: 'PROP1' }),
+      );
+      expect(r).toMatchObject({ kind: 'error', code: ProviderErrorCode.INVALID_INPUT });
+      expect(called).toBe(false);
+    },
+  );
+
+  it('create_reservation says where the sourceID comes from', () => {
+    const tool = createCloudbedsProvider({ fetchImpl: fakeFetch({}) })
+      .listTools()
+      .find((t) => t.name === 'mcp_cloudbeds_create_reservation');
+    expect(tool?.description).toContain('get_property_configuration');
+    expect(tool?.description).toContain('sources');
+    expect(tool?.description).toContain('primary');
+  });
+
   it('create_reservation returns the provider payload verbatim (fields live at the envelope root)', async () => {
     const created = {
       success: true,
@@ -557,7 +605,7 @@ describe('cloudbeds provider', () => {
   it('list_reservations can ask for the three moments of a stay — arriving, in-house, departed', async () => {
     // Cloudbeds' guest-communication blueprint names exactly these filters, and certification asks
     // for at least one of the three. `status=checked_out` alone is not the departed window: it
-    // returns every guest who ever left, so without the checkedOut pair the post-stay moment is
+    // returns every guest who ever left, so without the checkOut pair the post-stay moment is
     // reachable only by paging the property's whole history.
     let calledUrl = '';
     const capturingFetch = (async (url: string | URL) => {
@@ -571,15 +619,207 @@ describe('cloudbeds provider', () => {
         page: 1,
         pageSize: 10,
         status: 'checked_out',
+        checkOutFrom: '2026-08-01',
+        checkOutTo: '2026-08-02',
+      },
+      ctx({ propertyID: 'PROP1' }),
+    );
+    const qs = new URL(calledUrl).searchParams;
+    expect(qs.get('status')).toBe('checked_out');
+    expect(qs.get('checkOutFrom')).toBe('2026-08-01');
+    expect(qs.get('checkOutTo')).toBe('2026-08-02');
+    // The old names are not Cloudbeds parameters (silently ignored): they never go on the wire.
+    expect(qs.has('checkedOutFrom')).toBe(false);
+    expect(qs.has('checkedOutTo')).toBe(false);
+  });
+
+  // L4 of xcale-backend#4941 (matesjara/xcale-mcp-server#243). Wire names, format and inclusivity
+  // were observed through our caller in the CTO's spike on the issue (2026-12-10).
+  describe('list_reservations — creation and modification windows', () => {
+    async function call(
+      args: Record<string, unknown>,
+      body: unknown = { success: true, data: [], total: 0 },
+    ) {
+      const seen: { url: string; headers: Record<string, string> }[] = [];
+      const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
+        seen.push({
+          url: url.toString(),
+          headers: (init?.headers ?? {}) as Record<string, string>,
+        });
+        return new Response(JSON.stringify(body), { status: 200 });
+      }) as FetchLike;
+      const r = await createCloudbedsProvider({ fetchImpl }).callTool(
+        'mcp_cloudbeds_list_reservations',
+        { page: 1, pageSize: 10, ...args },
+        ctx({ propertyID: 'PROP1' }),
+      );
+      return { r, seen };
+    }
+
+    it('passes resultsFrom/resultsTo to getReservations exactly as given', async () => {
+      const { r, seen } = await call({
+        resultsFrom: '2026-12-01 00:00:00',
+        resultsTo: '2026-12-05 23:59:59',
+      });
+      expect(r.kind).toBe('success');
+      const qs = new URL(seen[0]!.url).searchParams;
+      expect(qs.get('resultsFrom')).toBe('2026-12-01 00:00:00');
+      expect(qs.get('resultsTo')).toBe('2026-12-05 23:59:59');
+      expect(qs.has('createdFrom')).toBe(false);
+      expect(qs.has('createdTo')).toBe(false);
+    });
+
+    it('passes modifiedFrom/modifiedTo to getReservations exactly as given, combined with status', async () => {
+      const { seen } = await call({
+        modifiedFrom: '2026-12-01 00:00:00',
+        modifiedTo: '2026-12-05 23:59:59',
+        status: 'canceled',
+      });
+      const qs = new URL(seen[0]!.url).searchParams;
+      expect(qs.get('modifiedFrom')).toBe('2026-12-01 00:00:00');
+      expect(qs.get('modifiedTo')).toBe('2026-12-05 23:59:59');
+      expect(qs.get('status')).toBe('canceled');
+    });
+
+    it.each([
+      ['resultsFrom', '2026-12-01'],
+      ['resultsTo', '2026-12-05T23:59:59Z'],
+      ['modifiedFrom', '2026-12-01T00:00:00'],
+      ['modifiedTo', '2026-12-05 23:59:59-05:00'],
+      ['resultsFrom', 'garbage'],
+    ])('refuses %s=%j by its schema and never reaches Cloudbeds', async (key, value) => {
+      const { r, seen } = await call({ [key]: value });
+      expect(r).toMatchObject({ kind: 'error', code: ProviderErrorCode.INVALID_INPUT });
+      expect(seen).toHaveLength(0);
+    });
+
+    it('returns a success:false envelope as an error, never as an empty list', async () => {
+      const { r } = await call(
+        { resultsFrom: '2026-12-01 00:00:00' },
+        { success: false, message: 'Parameter resultsFrom is not a valid datetime' },
+      );
+      expect(r).toMatchObject({
+        kind: 'error',
+        code: ProviderErrorCode.PROVIDER_ERROR,
+        message: 'Parameter resultsFrom is not a valid datetime',
+      });
+    });
+
+    it('carries only the caller\u2019s own credential and property', async () => {
+      const { seen } = await call({ modifiedFrom: '2026-12-01 00:00:00' });
+      expect(seen).toHaveLength(1);
+      const auth = JSON.stringify(seen[0]!.headers);
+      expect(auth).toContain('tok');
+      expect(new URL(seen[0]!.url).searchParams.get('propertyID')).toBe('PROP1');
+      expect(new URL(seen[0]!.url).origin).toBe('https://hotels.cloudbeds.com');
+    });
+
+    it('says what the windows are for, the exact format and that there is no deleted flag', () => {
+      const tool = createCloudbedsProvider({ fetchImpl: fakeFetch({}) })
+        .listTools()
+        .find((t) => t.name === 'mcp_cloudbeds_list_reservations');
+      for (const s of [
+        'resultsFrom',
+        'modifiedFrom',
+        'YYYY-MM-DD HH:MM:SS',
+        'dateCreated',
+        'dateModified',
+        'deleted',
+      ])
+        expect(tool?.description).toContain(s);
+    });
+  });
+
+  it('list_reservations maps the deprecated checkedOutFrom/checkedOutTo aliases to checkOutFrom/checkOutTo', async () => {
+    let calledUrl = '';
+    const capturingFetch = (async (url: string | URL) => {
+      calledUrl = url.toString();
+      return new Response(JSON.stringify({ success: true, data: [], total: 0 }), { status: 200 });
+    }) as FetchLike;
+    const provider = createCloudbedsProvider({ fetchImpl: capturingFetch });
+    await provider.callTool(
+      'mcp_cloudbeds_list_reservations',
+      {
+        page: 1,
+        pageSize: 10,
         checkedOutFrom: '2026-08-01',
         checkedOutTo: '2026-08-02',
       },
       ctx({ propertyID: 'PROP1' }),
     );
     const qs = new URL(calledUrl).searchParams;
-    expect(qs.get('status')).toBe('checked_out');
-    expect(qs.get('checkedOutFrom')).toBe('2026-08-01');
-    expect(qs.get('checkedOutTo')).toBe('2026-08-02');
+    expect(qs.get('checkOutFrom')).toBe('2026-08-01');
+    expect(qs.get('checkOutTo')).toBe('2026-08-02');
+    expect(qs.has('checkedOutFrom')).toBe(false);
+    expect(qs.has('checkedOutTo')).toBe(false);
+
+    // The new name wins when both are given.
+    await provider.callTool(
+      'mcp_cloudbeds_list_reservations',
+      {
+        page: 1,
+        pageSize: 10,
+        checkOutFrom: '2026-09-01',
+        checkedOutFrom: '2026-08-01',
+      },
+      ctx({ propertyID: 'PROP1' }),
+    );
+    expect(new URL(calledUrl).searchParams.get('checkOutFrom')).toBe('2026-09-01');
+  });
+
+  it('list_reservations keeps the deprecated aliases free strings, trimming a datetime to its date', async () => {
+    let calledUrl = '';
+    const capturingFetch = (async (url: string | URL) => {
+      calledUrl = url.toString();
+      return new Response(JSON.stringify({ success: true, data: [], total: 0 }), { status: 200 });
+    }) as FetchLike;
+    const provider = createCloudbedsProvider({ fetchImpl: capturingFetch });
+    const r = await provider.callTool(
+      'mcp_cloudbeds_list_reservations',
+      {
+        page: 1,
+        pageSize: 10,
+        checkedOutFrom: '2026-08-01T10:00:00Z',
+        checkedOutTo: '2026-08-02T23:59:59+00:00',
+      },
+      ctx({ propertyID: 'PROP1' }),
+    );
+    expect(r).not.toMatchObject({ kind: 'error', code: ProviderErrorCode.INVALID_INPUT });
+    const qs = new URL(calledUrl).searchParams;
+    expect(qs.get('checkOutFrom')).toBe('2026-08-01');
+    expect(qs.get('checkOutTo')).toBe('2026-08-02');
+    expect(qs.has('checkedOutFrom')).toBe(false);
+    expect(qs.has('checkedOutTo')).toBe(false);
+
+    // Anything that does not start with a date goes through as-is (Cloudbeds' envelope answers).
+    await provider.callTool(
+      'mcp_cloudbeds_list_reservations',
+      { page: 1, pageSize: 10, checkedOutFrom: 'tomorrow' },
+      ctx({ propertyID: 'PROP1' }),
+    );
+    expect(new URL(calledUrl).searchParams.get('checkOutFrom')).toBe('tomorrow');
+  });
+
+  it('list_reservations refuses a non-date departed window before any fetch', async () => {
+    let fetched = false;
+    const capturingFetch = (async () => {
+      fetched = true;
+      return new Response(JSON.stringify({ success: true, data: [], total: 0 }), { status: 200 });
+    }) as FetchLike;
+    const provider = createCloudbedsProvider({ fetchImpl: capturingFetch });
+    for (const bad of [
+      { checkOutFrom: '2026-08-01T00:00:00Z' },
+      { checkOutTo: '2026-08-01T00:00:00Z' },
+      { checkOutFrom: 'tomorrow' },
+    ]) {
+      const r = await provider.callTool(
+        'mcp_cloudbeds_list_reservations',
+        { page: 1, pageSize: 10, ...bad },
+        ctx({ propertyID: 'PROP1' }),
+      );
+      expect(r).toMatchObject({ kind: 'error', code: ProviderErrorCode.INVALID_INPUT });
+    }
+    expect(fetched).toBe(false);
   });
 
   // --- modify_reservation (W3) -----------------------------------------------------------------
