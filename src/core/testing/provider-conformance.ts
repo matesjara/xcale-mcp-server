@@ -8,6 +8,9 @@ const SLUG_RE = /^[a-z0-9-]+$/;
 // The closed dotted key path of `credential_exchange.responseFields` (ADR:
 // credential-exchange-response-path-and-token-ttl) — keys joined by `.`, no indices or wildcards.
 const RESPONSE_PATH_RE = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/;
+// A dot-separated path into a tool's success `data` (`contextDiscovery.resultPath`, `staffLookup.*Path`):
+// non-empty segments, no leading/trailing/double dots, no whitespace. Segments may be array indices.
+const DATA_PATH_RE = /^[^\s.]+(\.[^\s.]+)*$/;
 
 /**
  * Shape-per-variant + serializability for ONE auth descriptor. Applied to `provider.auth` and to
@@ -120,6 +123,27 @@ export async function runProviderConformance(provider: IProvider): Promise<void>
     ).toBe(true);
     expect(typeof tool.description, `${tool.name}.description`).toBe('string');
     expect(tool.inputSchema, `${tool.name}.inputSchema`).toBeTypeOf('object');
+  }
+
+  // `staffLookup` is data a consumer acts on without knowing the provider, so it must point at real,
+  // hidden things: the tool is dispatchable (routable) yet absent from the published menu.
+  // Whether it is `readOnly` and which arguments it takes live on the unpublished tool definition,
+  // which the provider port does not expose; the Cadenax test pins those for its own tool.
+  if (m.staffLookup !== undefined) {
+    const sl = m.staffLookup;
+    expect(
+      provider.routableToolNames(),
+      `staffLookup.tool "${sl.tool}" must be a tool of this provider`,
+    ).toContain(sl.tool);
+    expect(
+      seen.has(sl.tool),
+      `staffLookup.tool "${sl.tool}" must not appear in tools/list (control plane)`,
+    ).toBe(false);
+    expect(sl.phoneField.length, 'staffLookup.phoneField must be non-empty').toBeGreaterThan(0);
+    expect(sl.phoneField, 'staffLookup.phoneField must have no whitespace').not.toMatch(/\s/);
+    for (const key of ['matchedPath', 'idPath', 'namePath'] as const) {
+      expect(sl[key], `staffLookup.${key} must be a dot-separated path`).toMatch(DATA_PATH_RE);
+    }
   }
 
   // An unknown tool must yield a typed UNKNOWN_TOOL error, never throw.

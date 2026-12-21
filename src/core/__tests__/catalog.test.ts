@@ -42,4 +42,19 @@ describe('buildCatalog', () => {
     expect(echo).toBeDefined();
     expect(echo && 'additionalAuthDescriptors' in echo).toBe(false);
   });
+
+  it('publishes staffLookup only for providers declaring it', () => {
+    const cadenax = catalog.find((e) => e.slug === 'cadenax');
+    expect(cadenax?.staffLookup).toEqual({
+      tool: 'mcp_cadenax_resolve_staff_by_phone',
+      phoneField: 'phone',
+      matchedPath: 'found',
+      idPath: 'staff.id',
+      namePath: 'staff.name',
+    });
+    // Omitted — key absent — everywhere else (additive-contract discipline).
+    for (const e of catalog.filter((e) => e.slug !== 'cadenax')) {
+      expect('staffLookup' in e, e.slug).toBe(false);
+    }
+  });
 });
