@@ -152,7 +152,9 @@ export function buildHimedTools(
     name: 'mcp_himed_create_patient',
     description:
       'Create a patient in HiMed (idempotent: also confirms an existing patient). Required by the ' +
-      'scheduling flow, which can only book patients that already exist.',
+      'scheduling flow, which can only book patients that already exist. Pass the contact details the ' +
+      "patient gave (celular, email) so they reach the clinic's record; an already existing patient is " +
+      'confirmed, not updated.',
     credentialGroup: 'demograficos',
     // Intentionally NO identityPolicy: registering a NEW patient cannot require the patient to be
     // verified first (there is no record to bind to yet), so gating it would lock a new patient out
@@ -166,20 +168,49 @@ export function buildHimedTools(
           .describe('Document type code (see HiMed reference catalog)'),
         idPaciente: z.string().min(4).max(20).describe('Patient document number'),
         primerNombre: z.string().min(1),
+        segundoNombre: z.string().min(1).optional(),
         primerApellido: z.string().min(1),
+        segundoApellido: z.string().min(1).optional(),
         fechaNacimiento: z
           .string()
           .min(1)
           .describe('Birth date, YYYY-MM-DD (confirmed against the sandbox 2026-10-01)'),
+        // Optional contact fields of HiMed's patient record (keys observed in `datos_paciente`,
+        // production 2026-12-22). Which of them an agent asks for is the clinic's instructions; this
+        // tool only carries what it is given, so the clinic's record is not created without them.
+        celular: z
+          .string()
+          .min(7)
+          .max(15)
+          .optional()
+          .describe("Patient's mobile number, digits only, without the country code"),
+        indicativoCelular: z
+          .string()
+          .min(1)
+          .max(4)
+          .optional()
+          .describe('Country calling code of the mobile, digits only (57 = Colombia)'),
+        email: z.string().email().optional(),
       })
       .strict(),
     handler: async (args, ctx) => {
+      // Only the keys the agent gave: an absent optional field is omitted, never sent empty.
+      const optional = Object.fromEntries(
+        Object.entries({
+          segundo_nombre: args.segundoNombre,
+          segundo_apellido: args.segundoApellido,
+          celular: args.celular,
+          indicativo_celular: args.indicativoCelular,
+          email: args.email,
+        }).filter(([, v]) => v !== undefined),
+      );
       const res = await client.post('Demograficos/crearPaciente.php', ctx.request, {
         tipo_documento: args.tipoDocumento,
         id_paciente: args.idPaciente,
         primer_nombre: args.primerNombre,
         primer_apellido: args.primerApellido,
         fecha_nacimiento: args.fechaNacimiento,
+        ...optional,
       });
       const out = unwrapHimed(res, 'create_patient', { existsIsSuccess: true });
       return out.ok ? ok(out.data) : err(out.code, out.message);
