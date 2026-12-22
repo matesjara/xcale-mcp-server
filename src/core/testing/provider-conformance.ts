@@ -98,18 +98,26 @@ export async function runProviderConformance(provider: IProvider): Promise<void>
     assertAuthDescriptorShape(alt, `additionalAuth[${i}]`),
   );
 
-  const tools = provider.listTools();
-  expect(tools.length, 'listTools() must be non-empty').toBeGreaterThan(0);
+  // The conformance surface is what the provider can ROUTE (ADR 0013): a provider whose tools are
+  // all control-plane publishes nothing in `listTools()` and is still legitimate. A provider with
+  // nothing routable has no capability at all.
+  const routable = provider.routableToolNames();
+  expect(routable.length, 'routableToolNames() must be non-empty').toBeGreaterThan(0);
 
   const prefix = `mcp_${m.slug}_`;
   const seen = new Set<string>();
-  for (const tool of tools) {
+  for (const name of routable) {
+    expect(name.startsWith(prefix), `tool "${name}" must be namespaced "${prefix}*"`).toBe(true);
+    expect(seen.has(name), `duplicate tool name "${name}"`).toBe(false);
+    seen.add(name);
+  }
+
+  // The published menu is a subset of what is routable, and each published tool is fully described.
+  for (const tool of provider.listTools()) {
     expect(
-      tool.name.startsWith(prefix),
-      `tool "${tool.name}" must be namespaced "${prefix}*"`,
+      seen.has(tool.name),
+      `listTools() tool "${tool.name}" must be in routableToolNames()`,
     ).toBe(true);
-    expect(seen.has(tool.name), `duplicate tool name "${tool.name}"`).toBe(false);
-    seen.add(tool.name);
     expect(typeof tool.description, `${tool.name}.description`).toBe('string');
     expect(tool.inputSchema, `${tool.name}.inputSchema`).toBeTypeOf('object');
   }
