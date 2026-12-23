@@ -89,6 +89,20 @@ describe('cadenax provider — discovery', () => {
     });
   });
 
+  it('declares which hidden tool answers for a phone number, and where its answer is read', () => {
+    expect(cadenaxProvider.manifest.staffLookup).toEqual({
+      tool: 'mcp_cadenax_resolve_staff_by_phone',
+      phoneField: 'phone',
+      matchedPath: 'found',
+      idPath: 'staff.id',
+      namePath: 'staff.name',
+    });
+    // The tool stays off the menu: tools/list is unchanged.
+    expect(cadenaxProvider.listTools().map((t) => t.name)).not.toContain(
+      'mcp_cadenax_resolve_staff_by_phone',
+    );
+  });
+
   it('names the office by a required code in the call context', () => {
     const schema = cadenaxProvider.contextSchema as
       | { properties?: Record<string, { type?: string }>; required?: readonly string[] }

@@ -1,4 +1,4 @@
-import type { ProviderAuthDescriptor, ProviderCapabilities } from './provider-port';
+import type { ProviderAuthDescriptor, ProviderCapabilities, StaffLookup } from './provider-port';
 import type { ProviderRegistry } from './registry';
 import type { JsonSchema } from './types';
 
@@ -41,6 +41,11 @@ export interface CatalogEntry {
    */
   readonly connectionProbe?: { readonly tool: string };
   /**
+   * Which tool answers "do you know this phone number?" and where to read the answer. Omitted when
+   * the provider declares no such lookup.
+   */
+  readonly staffLookup?: StaffLookup;
+  /**
    * Which context keys form the ACCOUNT identity, in order. A consumer keys its connection on this
    * tuple; absent means "every required context key".
    */
@@ -70,6 +75,7 @@ export function buildCatalog(registry: ProviderRegistry): CatalogEntry[] {
       ...(m.sunsetDate !== undefined ? { sunsetDate: m.sunsetDate } : {}),
       ...(m.contextDiscovery !== undefined ? { contextDiscovery: m.contextDiscovery } : {}),
       ...(m.connectionProbe !== undefined ? { connectionProbe: m.connectionProbe } : {}),
+      ...(m.staffLookup !== undefined ? { staffLookup: m.staffLookup } : {}),
       ...(m.accountContextKeys !== undefined ? { accountContextKeys: m.accountContextKeys } : {}),
     };
   });

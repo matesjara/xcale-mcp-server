@@ -16,6 +16,9 @@ export const SLUG = 'cadenax';
  *   tool refuses any other count — `tools.ts`), which is what makes `assignedOffices.0.code` the
  *   whole answer and not an arbitrary pick.
  *
+ * - `staffLookup`: `resolve_staff_by_phone` answers `{ found, staff: { id, name, … } }`; like `whoami`
+ *   it is a control-plane read, so it is dispatched by name and never published in `tools/list`.
+ *
  * No `logoUrl` yet: this server publishes a provider's own mark, and Cadenax's has not been supplied.
  */
 export const cadenaxManifest: ProviderManifest = {
@@ -31,4 +34,11 @@ export const cadenaxManifest: ProviderManifest = {
     resultPath: 'assignedOffices.0.code',
   },
   connectionProbe: { tool: `mcp_${SLUG}_whoami` },
+  staffLookup: {
+    tool: `mcp_${SLUG}_resolve_staff_by_phone`,
+    phoneField: 'phone',
+    matchedPath: 'found',
+    idPath: 'staff.id',
+    namePath: 'staff.name',
+  },
 };

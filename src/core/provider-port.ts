@@ -174,6 +174,23 @@ export interface ProviderCapabilities {
   readonly autoRefresh?: boolean;
 }
 
+/**
+ * A provider's declaration of its phone-number lookup (`ProviderManifest.staffLookup`). Paths are
+ * dot-separated and relative to the tool's success `data`, like `contextDiscovery.resultPath`.
+ */
+export interface StaffLookup {
+  /** Full name of a tool of the same provider, `readOnly` and `controlPlane`. */
+  readonly tool: string;
+  /** The tool's argument that takes the phone, in `+E.164`. */
+  readonly phoneField: string;
+  /** Path, inside the success `data`, to the boolean that answers yes or no. */
+  readonly matchedPath: string;
+  /** Path to the person's id at the provider. */
+  readonly idPath: string;
+  /** Path to the person's name. */
+  readonly namePath: string;
+}
+
 /** Provider identity + lifecycle metadata, published via the catalog. */
 export interface ProviderManifest {
   /** Stable, consumer-agnostic id, kebab-case (e.g. `nevatal`). */
@@ -225,6 +242,14 @@ export interface ProviderManifest {
     /** A tool taking no arguments, e.g. `mcp_toteat_get_shift_status`. */
     readonly tool: string;
   };
+  /**
+   * Which of this provider's tools answers "do you know this phone number?", and where to read the
+   * answer, so a consumer can ask any provider that question without knowing the provider.
+   *
+   * STRICTLY DECLARATIVE (names and paths, nothing else) — never a hook, template, or expression.
+   * Additive: absent means the provider offers no such lookup, and a consumer must not invent one.
+   */
+  readonly staffLookup?: StaffLookup;
   /**
    * Which `contextSchema` keys identify the ACCOUNT, in order — the tuple a consumer should key a
    * connection on when the same credential can address several of them.
