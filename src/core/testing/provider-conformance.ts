@@ -136,7 +136,7 @@ export async function runProviderConformance(provider: IProvider): Promise<void>
       `staffLookup.tool "${sl.tool}" must be a tool of this provider`,
     ).toContain(sl.tool);
     expect(
-      seen.has(sl.tool),
+      provider.listTools().some((t) => t.name === sl.tool),
       `staffLookup.tool "${sl.tool}" must not appear in tools/list (control plane)`,
     ).toBe(false);
     expect(sl.phoneField.length, 'staffLookup.phoneField must be non-empty').toBeGreaterThan(0);
