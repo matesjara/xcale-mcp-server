@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import type { RequestSpec } from './auth/http-request';
 import type { ProviderErrorCode } from './errors';
 import type { RequestResult } from './http';
-import type { ToolAudience, ToolIdentityPolicy } from './types';
+import type { ToolAudience, ToolConfirmation, ToolIdentityPolicy } from './types';
 
 /**
  * The light result a handler returns. The provider dispatcher (createProvider) wraps it into the
@@ -86,6 +86,20 @@ export interface ToolDefinition<I extends z.ZodTypeAny = z.ZodTypeAny, M = unkno
    * nobody made.
    */
   readonly readOnly?: true;
+  /**
+   * The input argument that names the person a write acts for, PUBLISHED in `tools/list`. It must be a
+   * required, first-level string property of `input`; `createProvider` refuses anything else, because
+   * the consumer would leave such a tool out. Absent means the tool acts for nobody in particular.
+   */
+  readonly actingUserField?: string;
+  /** How a call of this tool is confirmed (`ToolConfirmation`), PUBLISHED in `tools/list`. Absent means no class. */
+  readonly confirmation?: ToolConfirmation;
+  /**
+   * The input argument carrying the call's idempotency key, PUBLISHED in `tools/list`. Same shape rule
+   * as `actingUserField`, and only valid on a tool that also declares `actingUserField` (the person is
+   * half of the key).
+   */
+  readonly idempotencyKeyField?: string;
   /**
    * Control-plane tool: dispatched by `tools/call`, **withdrawn from `tools/list`**.
    *

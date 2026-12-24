@@ -6,7 +6,13 @@ import { type FetchLike, sendRequest } from './http';
 import { toJsonSchema } from './json-schema';
 import type { IProvider, ProviderAuthDescriptor, ProviderManifest } from './provider-port';
 import type { ToolDefinition } from './tool';
-import { type McpToolDefinition, type ToolResult, toolError, toolSuccess } from './types';
+import {
+  type JsonSchema,
+  type McpToolDefinition,
+  type ToolResult,
+  toolError,
+  toolSuccess,
+} from './types';
 
 export interface ProviderSpec<M = unknown> {
   readonly manifest: ProviderManifest;
@@ -32,6 +38,34 @@ export interface ProviderSpec<M = unknown> {
   readonly clock?: () => number;
 }
 
+/**
+ * Registration-time check of the `_meta` declarations: a provider cannot publish what its consumer
+ * would leave out. A declared field must name a required, first-level string property of the tool's
+ * input, and an idempotency key field needs an acting-user field beside it.
+ */
+function assertDeclaredFields(
+  tool: Pick<ToolDefinition, 'name' | 'actingUserField' | 'idempotencyKeyField'>,
+  inputSchema: JsonSchema,
+): void {
+  const props =
+    (inputSchema as { properties?: Record<string, { type?: unknown }> }).properties ?? {};
+  const required = (inputSchema as { required?: readonly string[] }).required ?? [];
+  const check = (declaration: string, field: string | undefined): void => {
+    if (field === undefined) return;
+    const where = `Tool "${tool.name}" declares ${declaration} "${field}"`;
+    if (!Object.hasOwn(props, field)) {
+      throw new Error(`${where}, which is not a first-level property of its input`);
+    }
+    if (props[field]?.type !== 'string') throw new Error(`${where}, which is not a string`);
+    if (!required.includes(field)) throw new Error(`${where}, which is not required`);
+  };
+  check('actingUserField', tool.actingUserField);
+  check('idempotencyKeyField', tool.idempotencyKeyField);
+  if (tool.idempotencyKeyField !== undefined && tool.actingUserField === undefined) {
+    throw new Error(`Tool "${tool.name}" declares idempotencyKeyField without an actingUserField`);
+  }
+}
+
 function formatZodError(error: z.ZodError): string {
   return error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
 }
@@ -44,6 +78,7 @@ function formatZodError(error: z.ZodError): string {
 export function createProvider<M = unknown>(spec: ProviderSpec<M>): IProvider {
   const slug = spec.manifest.slug;
   const byName = new Map(spec.tools.map((t) => [t.name, t]));
+  for (const t of spec.tools) assertDeclaredFields(t, toJsonSchema(t.input));
   // `byName` holds EVERY tool (control-plane ones are callable); the published list holds only the
   // agent surface. The asymmetry is the point — see `ToolDefinition.controlPlane`. Scope derivation
   // still unions all of them: a control-plane tool that needed a scope would have to request it, and
@@ -61,6 +96,12 @@ export function createProvider<M = unknown>(spec: ProviderSpec<M>): IProvider {
       ...(t.audience ? { audience: t.audience } : {}),
       // Omitted unless declared, for the same reason: absent is the closed answer.
       ...(t.readOnly ? { readOnly: true as const } : {}),
+      // Argument names and a class, published only when set (see `ACTING_USER_FIELD_META_KEY`).
+      ...(t.actingUserField !== undefined ? { actingUserField: t.actingUserField } : {}),
+      ...(t.confirmation !== undefined ? { confirmation: t.confirmation } : {}),
+      ...(t.idempotencyKeyField !== undefined
+        ? { idempotencyKeyField: t.idempotencyKeyField }
+        : {}),
     }));
   const contextSchema = spec.metadataSchema ? toJsonSchema(spec.metadataSchema) : undefined;
 
