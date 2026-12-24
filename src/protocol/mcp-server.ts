@@ -14,7 +14,10 @@ import { ProviderErrorCode } from '../core/errors';
 import { SecretString } from '../core/secret-string';
 import type { ProviderRegistry } from '../core/registry';
 import {
+  ACTING_USER_FIELD_META_KEY,
   AUDIENCE_META_KEY,
+  CONFIRMATION_META_KEY,
+  IDEMPOTENCY_KEY_FIELD_META_KEY,
   IDENTITY_POLICY_META_KEY,
   type InboundCallContext,
 } from '../core/types';
@@ -53,6 +56,15 @@ export function createMcpServer(
         const meta: Record<string, unknown> = {
           ...(tool.identityPolicy ? { [IDENTITY_POLICY_META_KEY]: tool.identityPolicy } : {}),
           ...(tool.audience ? { [AUDIENCE_META_KEY]: tool.audience } : {}),
+          ...(tool.actingUserField !== undefined
+            ? { [ACTING_USER_FIELD_META_KEY]: tool.actingUserField }
+            : {}),
+          ...(tool.confirmation !== undefined
+            ? { [CONFIRMATION_META_KEY]: tool.confirmation }
+            : {}),
+          ...(tool.idempotencyKeyField !== undefined
+            ? { [IDEMPOTENCY_KEY_FIELD_META_KEY]: tool.idempotencyKeyField }
+            : {}),
         };
         return {
           name: tool.name,

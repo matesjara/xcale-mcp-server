@@ -134,6 +134,28 @@ export type ToolAudience = 'customer' | 'operator';
 /** The `_meta` key `audience` travels under — same reason as `IDENTITY_POLICY_META_KEY`. */
 export const AUDIENCE_META_KEY = 'xcale.app/audience';
 
+/**
+ * How a tool's call is confirmed before it runs — provider knowledge, published in `tools/list` so
+ * the consumer can ask the right question without keeping a list of tool names. Absent means the
+ * provider declared no class.
+ */
+export type ToolConfirmation = 'none' | 'write' | 'sensitive' | 'always';
+
+/**
+ * `_meta` keys for the acting person and the write's confirmation, same reason and namespace as
+ * `IDENTITY_POLICY_META_KEY`. They carry ARGUMENT NAMES and a class — never a value of a call and
+ * never a credential.
+ *
+ * - `ACTING_USER_FIELD_META_KEY`: the name of the required first-level string argument that names
+ *   the person on whose behalf a write is made.
+ * - `CONFIRMATION_META_KEY`: the tool's `ToolConfirmation` class.
+ * - `IDEMPOTENCY_KEY_FIELD_META_KEY`: the name of the required first-level string argument that
+ *   carries the call's idempotency key; only valid beside an acting-user field.
+ */
+export const ACTING_USER_FIELD_META_KEY = 'xcale.app/actingUserField';
+export const CONFIRMATION_META_KEY = 'xcale.app/confirmation';
+export const IDEMPOTENCY_KEY_FIELD_META_KEY = 'xcale.app/idempotencyKeyField';
+
 export interface McpToolDefinition {
   /** Namespaced to avoid collisions: `mcp_{slug}_{verb}`. */
   readonly name: string;
@@ -148,6 +170,12 @@ export interface McpToolDefinition {
   readonly audience?: ToolAudience;
   /** Changes nothing at the provider — published as `annotations.readOnlyHint` (see `ToolDefinition`). */
   readonly readOnly?: true;
+  /** The argument naming the acting person — see `ACTING_USER_FIELD_META_KEY`. */
+  readonly actingUserField?: string;
+  /** The tool's confirmation class — see `ToolConfirmation`. */
+  readonly confirmation?: ToolConfirmation;
+  /** The argument carrying the idempotency key — see `IDEMPOTENCY_KEY_FIELD_META_KEY`. */
+  readonly idempotencyKeyField?: string;
 }
 
 /**
