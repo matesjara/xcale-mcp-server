@@ -100,7 +100,13 @@ input: z.object({
   primerNombre: z.string().min(1),
   primerApellido: z.string().min(1),
   fechaNacimiento: z.string(), // ⏳ formato por verificar (ISO vs dd/mm/aaaa)
-  // + campos opcionales del catálogo demográfico (segundo nombre/apellido, sexo, contacto…) — ⏳
+  // opcionales — solo viajan los que el agente entrega (llaves de `datos_paciente`, producción 2026-12-22):
+  segundoNombre: z.string().min(1).optional(), // → segundo_nombre
+  segundoApellido: z.string().min(1).optional(), // → segundo_apellido
+  celular: z.string().min(7).max(15).optional(), // → celular
+  indicativoCelular: z.string().min(1).max(4).optional(), // → indicativo_celular
+  email: z.string().email().optional(), // → email
+  // el resto del catálogo demográfico (sexo, dirección, responsable…) — ⏳
 }).strict();
 ```
 

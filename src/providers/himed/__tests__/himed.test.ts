@@ -165,6 +165,69 @@ describe('HiMed unified provider — credential groups', () => {
     expect(body.fecha_nacimiento).toBe('1990-01-01');
   });
 
+  // matesjara/xcale-mcp-server#264: the agent collected the patient's mobile and had nowhere to put it,
+  // so the clinic's record was created without a phone.
+  it('create_patient carries the optional contact fields to HiMed under its own field names', async () => {
+    const sink: Captured[] = [];
+    const provider = createHimedProvider({
+      ...HOSTS,
+      fetchImpl: fakeFetch(201, { estado: 'success' }, sink),
+    });
+    const res = await provider.callTool(
+      'mcp_himed_create_patient',
+      {
+        tipoDocumento: 'CC',
+        idPaciente: '11111111',
+        primerNombre: 'P',
+        segundoNombre: 'Q',
+        primerApellido: 'X',
+        segundoApellido: 'Y',
+        fechaNacimiento: '1990-01-01',
+        celular: '3001234567',
+        indicativoCelular: '57',
+        email: 'p@example.com',
+      },
+      ctx(),
+    );
+    expect(res.kind).toBe('success');
+    const body = JSON.parse(sink[0]!.body ?? '{}') as Record<string, unknown>;
+    expect(body).toMatchObject({
+      segundo_nombre: 'Q',
+      segundo_apellido: 'Y',
+      celular: '3001234567',
+      indicativo_celular: '57',
+      email: 'p@example.com',
+    });
+  });
+
+  it('create_patient sends no contact key the agent did not give (HiMed stores what it receives)', async () => {
+    const sink: Captured[] = [];
+    const provider = createHimedProvider({
+      ...HOSTS,
+      fetchImpl: fakeFetch(201, { estado: 'success' }, sink),
+    });
+    await provider.callTool(
+      'mcp_himed_create_patient',
+      {
+        tipoDocumento: 'CC',
+        idPaciente: '11111111',
+        primerNombre: 'P',
+        primerApellido: 'X',
+        fechaNacimiento: '1990-01-01',
+      },
+      ctx(),
+    );
+    const body = JSON.parse(sink[0]!.body ?? '{}') as Record<string, unknown>;
+    for (const k of [
+      'segundo_nombre',
+      'segundo_apellido',
+      'celular',
+      'indicativo_celular',
+      'email',
+    ])
+      expect(body).not.toHaveProperty(k);
+  });
+
   it('list_locations (directorio group = the Sedes API key) injects its own secret as body.api_key', async () => {
     const sink: Captured[] = [];
     const provider = createHimedProvider({

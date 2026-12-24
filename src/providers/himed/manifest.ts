@@ -14,7 +14,11 @@ export const himedManifest: ProviderManifest = {
   displayName: 'HiMed',
   category: 'health',
   logoUrl: '/assets/himed.svg',
-  // Bumped (2026-11-06): the credential groups are now four — `doctores` is new and `list_doctors` moved
+  // Bumped (2026-12-22): `create_patient` accepts the optional contact fields (`celular`,
+  // `indicativoCelular`, `email`, `segundoNombre`, `segundoApellido`; #264). A consumer caching the
+  // 2026-11-06 menu would keep offering the five-field input, and the patient's mobile would still
+  // never reach the clinic's record.
+  // (2026-11-06): the credential groups are now four — `doctores` is new and `list_doctors` moved
   // to it (HiMed issues one key per API, so the Sedes key never worked on Doctores). A consumer caching
   // the 2026-10-25 descriptor would build a three-field connect form and never ask for the Doctores key.
   // (2026-10-25: `list_patient_appointments` and `cancel_appointment` name the id space of
@@ -28,8 +32,8 @@ export const himedManifest: ProviderManifest = {
   // would keep the old policies (no `alwaysEnforce` ⇒ unenforced under a tenant's `off`), so the
   // bump is what makes the protection reach it; 2026-10-14: patient tools became `subject-bound` on
   // `idPaciente`; create_appointment requires `parentescoPideCita`.)
-  schemaVersion: '2026-11-06',
-  providerVersion: '0.7.0',
+  schemaVersion: '2026-12-22',
+  providerVersion: '0.8.0',
   connectionProbe: { tool: `mcp_${SLUG}_list_locations` },
   accountContextKeys: ['codigo_servicio'],
 };
