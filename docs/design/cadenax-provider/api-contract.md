@@ -223,10 +223,99 @@ a request still running under the same key answers `409` `IDEMPOTENCY_REQUEST_IN
 | A company create or edit with an owner that is unknown or inactive      | `400` `CLIENT_OWNER_NOT_FOUND`, `CLIENT_OWNER_INACTIVE` (the tools do not send an owner)            | Not reachable through the tools' arguments.                                                 |
 | A contract write by a key with a list price floor                       | `403` `FLOORED_KEY_CANNOT_WRITE_CONTRACTS`                                                          | The observed key has no floor.                                                              |
 
+## Sync feed (`cadenax-sync`)
+
+**Observed** on 2026-12-25 against staging, office `USA`, with a **`sync`** key (role `manager`, purpose `sync`, one
+office) and, for the refusal, the `agent` / `sales` key. The recordings are in `src/providers/cadenax-sync/__fixtures__/`.
+This is the wire of the second gateway entry, `cadenax-sync` (matesjara/xcale-mcp-server#234): the same host, the same
+`X-API-Key` header and the same `{ office }` context as `cadenax`, but its own manifest, so a connection holds one key or
+the other. Its two tools are control-plane and read-only, never in `tools/list`.
+
+| Tool                            | Cadenax call                              | Answer                                                                                                                                                |
+| :------------------------------ | :---------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mcp_cadenax-sync_whoami`       | `GET /auth/me`                            | the principal, as above; refused: not an API key, not exactly one office, `purpose` other than `sync`, `role` other than `manager` or `admin`         |
+| `mcp_cadenax-sync_pull_changes` | `GET /sync/changes?office=&since=&limit=` | one page of the feed, **verbatim**; input `since` (opaque string, 1-2048) and `limit` (integer, 1-500); `office` from the context; no auto-pagination |
+
+The route is `/sync/changes` under the base URL, which already ends in `/api` (`GET {base}/sync/changes`, full path
+`/api/sync/changes`).
+
+### The page
+
+```
+{ data: [<change>…], cursor: "<opaque>", hasMore: <boolean>, scope: { office: "USA", migrationState: "operational" } }
+```
+
+- **`data`** — the changes, ordered by Cadenax. Each is the **current state** of one entity, never an event:
+
+  | Field        | Observed                                                                                                                                     |
+  | :----------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `kind`       | `company` · `contact` · `reservation` · `contract` · `delivery` (a page mixes kinds)                                                         |
+  | `op`         | `upsert` on every one of 5,725 rows read. A deletion mark is **Documented, not observed** (only deletions after Cadenax's cutover carry one) |
+  | `id`         | the entity's 24-hex id                                                                                                                       |
+  | `office`     | the office code on reservations, contracts and deliveries; **`null`** on companies and contacts                                              |
+  | `occurredAt` | ISO instant the entity came to be (a delivery's is its date, not its record's)                                                               |
+  | `changedAt`  | ISO instant of the last change                                                                                                               |
+  | `version`    | an **integer**, the change instant in epoch milliseconds (equal to `changedAt`'s); dedupe by `kind`, `id`, `version`                         |
+  | `data`       | the entity, **nested** under `data` (below)                                                                                                  |
+
+  `data` by kind (field names exact): **company** `id, name, country, type, sector, email, isActive, taxId,
+billingCurrency, paymentTermsDays, paymentTermsType, ownerId, owner{id,name}, primaryContactId, createdAt, updatedAt`;
+  **contact** `id, companyId, name, email, phone, phoneRaw, role, reachability{whatsapp,email}, deletedAt, createdAt,
+updatedAt` (`reachability.whatsapp` is `valid`, `unverified` or `missing`; `phone` is E.164 or `null`);
+  **reservation** `id, reservationNumber, status, office, clientId, contactId, quantity, fulfilledQuantity,
+remainingQuantity, totalValue, currency, currencySource, lotIds[], contractIds[], reservationDate, expiryDate,
+expectedDeliveryDate, createdAt, updatedAt` (`status`: `active`, `partial`, `fulfilled`, `cancelled`);
+  **contract** `id, contractNumber, status, modality, office, clientId, contactId, productId, startDate, endDate,
+committedQuantity, deliveredQuantity, reservedQuantity, remainingQuantity, compliance, pricePerKg, currency,
+currencySource, createdAt, updatedAt` (`status`: `active`, `cancelled`); **delivery** `id, deliveryNumber, status,
+paymentStatus, office, warehouse, clientId, scheduledDate, actualDate, reservationIds[], contractId, contractIds[],
+totalAmount, currency, currencySource, createdAt, updatedAt` (`status`: `scheduled`, `delivered`, `cancelled`,
+  `fully returned`).
+
+- **`cursor`** — an opaque string, handed back as `since`. It is a base64url token (the feed keeps one position per kind),
+  returned on **every** page, the last and the empty one included: resuming from a final cursor answers
+  `{ data: [], cursor, hasMore: false }`. Never parsed, built or compared here.
+- **`hasMore`** — a boolean; the only loop condition. Pages were full (`limit` rows) until the last, shorter one.
+- **`scope`** — `{ office, migrationState }`.
+
+### Parameters
+
+- `limit` — optional; default **500** rows; the maximum is **1000**: `1001`, `5000`, `0`, `-1` and `abc` answer
+  `400 SYNC_INVALID_LIMIT` with `details.maxLimit: 1000`. The tool's schema stops at 500, inside it.
+- `since` — optional; absent starts from the beginning of the office's feed. A value Cadenax did not issue is refused.
+- `office` — required (`400 SYNC_OFFICE_REQUIRED`); an unknown code is `400 SYNC_OFFICE_UNKNOWN`. A foreign office the
+  key does not reach was not tried.
+
+A full walk of staging's `USA` at `limit=1000` took six pages (5,725 rows: 2,375 reservations, 2,294 deliveries, 683
+companies, 356 contacts, 17 contracts) and ended with `hasMore: false`. A `companyPortfolio` position appears in the final
+cursor without any change of that kind in the feed (the Carteras scope the contacts and companies).
+
+### Errors
+
+| Status   | Body                                                                                                                | Tool result                                                          |
+| :------- | :------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------- |
+| 400      | `{ error: "The sync cursor could not be read: …", details: { code: "INVALID_SYNC_CURSOR" } }` (a garbage `since`)   | `PROVIDER_INVALID_INPUT`, the code in the message (pinned by a test) |
+| 400      | `{ error: "limit must be an integer between 1 and 1000", details: { code: "SYNC_INVALID_LIMIT", maxLimit: 1000 } }` | `PROVIDER_INVALID_INPUT`                                             |
+| 400      | `{ error: "Unknown office: ZZZ", details: { code: "SYNC_OFFICE_UNKNOWN" } }`; `SYNC_OFFICE_REQUIRED` likewise       | `PROVIDER_INVALID_INPUT`                                             |
+| 403      | `{ error: "Insufficient permissions" }` — the `agent` / `sales` key on `/sync/changes`; no `details.code`           | `PROVIDER_ERROR` (never reconnect), the sentence in the message      |
+| 401      | `{ error: "Invalid or expired API key" }` (as every route)                                                          | `PROVIDER_AUTH_EXPIRED`                                              |
+| 429, 5xx | **Documented**, not provoked on staging                                                                             | `PROVIDER_RATE_LIMITED`, `PROVIDER_UNAVAILABLE`                      |
+
+An empty page is `ok` (`data: []`, `hasMore: false`). The tool refuses as `PROVIDER_ERROR` ("unrecognized response shape")
+a 2xx body whose `data` is not an array, whose `hasMore` is not a boolean, or whose `cursor` is not a non-empty string
+while `hasMore` is true. Not observed: a `sync` key of role below `manager` (no such key exists on staging; the `/auth/me`
+refusal for it is Documented from the role rule) and the page of an office in migration mirror (`migrationState` other
+than `operational`).
+
+**Identity.** The pull returns Cofinet's clients' contacts and records without the caller naming a person, so it declares
+`identityPolicy: { mode: 'subject-scoped' }`, as every `cadenax` tool that returns them; `whoami` returns the key's own
+profile and declares none.
+
 ## Fixtures
 
 `src/providers/cadenax/__fixtures__/`: `whoami`, `staff-by-phone`, `lots-search`, `reservation`, `contracts-expiring`,
 `error-validation` and `error-not-found` are anonymized recordings of the reads (ids replaced, names, contacts and
 money values faked, lists cut to two rows); the eleven `write-*` files are the recordings of the writes, each
 `{ request, response }`, with ids, dates, money and quantities replaced and the acting user, the key and the lot
-placeholders. `whoami-two-offices` stays Documented: no multi-office key was issued.
+placeholders. `whoami-two-offices` stays Documented: no multi-office key was issued. The feed's recordings are in
+`src/providers/cadenax-sync/__fixtures__/` (section _Sync feed_).
