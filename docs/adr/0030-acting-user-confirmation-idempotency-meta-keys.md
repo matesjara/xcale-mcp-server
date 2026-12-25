@@ -1,4 +1,4 @@
-# ADR: A write tool's acting user, confirmation class and idempotency key travel in `_meta`
+# ADR 0030: A write tool's acting user, confirmation class and idempotency key travel in `_meta`
 
 - **Status:** Accepted (the keys shipped in PR #270; this record lands with the first provider that
   declares them, the Cadenax write tools, #233)

@@ -7,7 +7,7 @@ Observed in matesjara/xcale-mcp-server#232 (the reads) and #269 (the writes).
 This is the wire the `cadenax` provider speaks, on both sides: the MCP tools it publishes, and the Cadenax HTTP
 calls behind them. Every fact below was **Observed** with a staging key (`cof_stag_…`, role `sales`, purpose `agent`, one office:
 `USA`): the reads on 2026-12-15, through `scripts/contract-probe.mjs --live` and direct calls; the writes on 2026-12-25,
-by direct calls (section *Writes*). What was not observed says so, and is marked **Documented** with where it was read.
+by direct calls (section _Writes_). What was not observed says so, and is marked **Documented** with where it was read.
 
 ## Environments
 
@@ -87,7 +87,7 @@ was never backfilled reads `found: false`. Run on staging on 2026-12-15; product
 | 403    | `{ error }` — another office on `/users/by-phone`                                             | `PROVIDER_ERROR` (never reconnect)                    |
 | 404    | `{ error: "Lot not found" }`; a malformed id adds `path` and `requestId`                      | `PROVIDER_ERROR`                                      |
 
-The reads' refusals carried no `details.code`; the writes' do (section *Writes*, ADR 0026 clause 9). A message never
+The reads' refusals carried no `details.code`; the writes' do (section _Writes_, ADR 0026 clause 9). A message never
 forwards a sentence that names a key: any `cof_<env>_` prefix, staging's `cof_stag_` included, or `x-api-key`.
 
 ## Writes
@@ -103,21 +103,21 @@ Every write tool takes a required `actingUserId` (sent as `X-Acting-User`; `acti
 error, and nothing is kept between calls. The office is the connection's, in the query of every call, never an argument.
 Each is sent once and never retried (ADR 0015). Bodies come back as Cadenax sent them; the `ok` message of a create says that
 the same request by the same person within 24 hours returns the existing record, not a second one. The ADR of the three
-`_meta` keys is [`acting-user-confirmation-idempotency-meta-keys`](../../adr/acting-user-confirmation-idempotency-meta-keys.md).
+`_meta` keys is [ADR 0030](../../adr/0030-acting-user-confirmation-idempotency-meta-keys.md).
 
-| Tool | Cadenax call | Confirmation | Key | Evidence |
-| :-- | :-- | :-- | :-- | :-- |
-| `mcp_cadenax_create_reservation` | `POST /reservations` | `write` | yes | Observed |
-| `mcp_cadenax_update_reservation` | `PATCH /reservations/{id}` — `expiryDate`, `expectedDeliveryDate`, `notes` | `write` | no | Documented (OpenAPI) |
-| `mcp_cadenax_cancel_reservation` | `DELETE /reservations/{id}` — soft; body `{ reason? }` | `sensitive` | no | Observed |
-| `mcp_cadenax_create_contract` | `POST /contracts` | `write` | yes | Documented (OpenAPI, source) |
-| `mcp_cadenax_close_contract` | `PUT /contracts/{id}` with `{ status: "completed" }` — the contract was fulfilled; its scheduled deliveries are untouched. `completed` is read from Cadenax's update validator; the OpenAPI body schema does not list `status` | `sensitive` | no | Documented (validator, source) |
-| `mcp_cadenax_cancel_contract` | `POST /contracts/{id}/cancel` with `{ reason, confirmAction: true }` — soft; also cancels every scheduled delivery of the contract. Refusals carry only a sentence (`400` reason or confirmation missing, or not cancellable; `403`/`404`) besides the common codes | `sensitive` | no | Documented (`contractController.cancelContract`) |
-| `mcp_cadenax_create_delivery_order` | `POST /deliveries` with `allocation` items (reservation, allocation, kg) — behind the ledger, unlike `POST /reservations/{id}/create-delivery` | `sensitive` | yes | Documented (OpenAPI) |
-| `mcp_cadenax_create_company` | `POST /companies` — the connection's office is also in the body, which Cadenax's validator reads | `sensitive` | yes | Documented (source) |
-| `mcp_cadenax_update_company` | `PUT /companies/{id}` | `write` | no | Documented (OpenAPI) |
-| `mcp_cadenax_create_contact` | `POST /contacts` | `write` | yes | Documented (OpenAPI) |
-| `mcp_cadenax_update_contact` | `PUT /contacts/{id}` — its phone included | `write` | no | Documented (OpenAPI) |
+| Tool                                | Cadenax call                                                                                                                                                                                                                                                        | Confirmation | Key | Evidence                                         |
+| :---------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :----------- | :-- | :----------------------------------------------- |
+| `mcp_cadenax_create_reservation`    | `POST /reservations`                                                                                                                                                                                                                                                | `write`      | yes | Observed                                         |
+| `mcp_cadenax_update_reservation`    | `PATCH /reservations/{id}` — `expiryDate`, `expectedDeliveryDate`, `notes`                                                                                                                                                                                          | `write`      | no  | Documented (OpenAPI)                             |
+| `mcp_cadenax_cancel_reservation`    | `DELETE /reservations/{id}` — soft; body `{ reason? }`                                                                                                                                                                                                              | `sensitive`  | no  | Observed                                         |
+| `mcp_cadenax_create_contract`       | `POST /contracts`                                                                                                                                                                                                                                                   | `write`      | yes | Documented (OpenAPI, source)                     |
+| `mcp_cadenax_close_contract`        | `PUT /contracts/{id}` with `{ status: "completed" }` — the contract was fulfilled; its scheduled deliveries are untouched. `completed` is read from Cadenax's update validator; the OpenAPI body schema does not list `status`                                      | `sensitive`  | no  | Documented (validator, source)                   |
+| `mcp_cadenax_cancel_contract`       | `POST /contracts/{id}/cancel` with `{ reason, confirmAction: true }` — soft; also cancels every scheduled delivery of the contract. Refusals carry only a sentence (`400` reason or confirmation missing, or not cancellable; `403`/`404`) besides the common codes | `sensitive`  | no  | Documented (`contractController.cancelContract`) |
+| `mcp_cadenax_create_delivery_order` | `POST /deliveries` with `allocation` items (reservation, allocation, kg) — behind the ledger, unlike `POST /reservations/{id}/create-delivery`                                                                                                                      | `sensitive`  | yes | Documented (OpenAPI)                             |
+| `mcp_cadenax_create_company`        | `POST /companies` — the connection's office is also in the body, which Cadenax's validator reads                                                                                                                                                                    | `sensitive`  | yes | Documented (source)                              |
+| `mcp_cadenax_update_company`        | `PUT /companies/{id}`                                                                                                                                                                                                                                               | `write`      | no  | Documented (OpenAPI)                             |
+| `mcp_cadenax_create_contact`        | `POST /contacts`                                                                                                                                                                                                                                                    | `write`      | yes | Documented (OpenAPI)                             |
+| `mcp_cadenax_update_contact`        | `PUT /contacts/{id}` — its phone included                                                                                                                                                                                                                           | `write`      | no  | Documented (OpenAPI)                             |
 
 Not published: `POST /reservations/create-from-lots` (observed, but `create_reservation` covers it), any hard delete, and the rest of Cadenax's writes.
 A refusal keeps its status, `details.code` and sentence; two codes sit outside `details`: `ORDERS_BLOCK_CANCELLATION` (a
@@ -126,13 +126,13 @@ purchase-order routes, not from these tools).
 
 ### What every write carries
 
-| Part            | Value                                                                                                                                                              |
-| :-------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `X-API-Key`     | as the reads.                                                                                                                                                      |
-| `X-Acting-User` | the Cadenax user id the key acts for. **Required on every mutating call** from an `agent` key — observed on POST and DELETE (the cancel included); PUT and PATCH Documented from Cadenax's source; the author is the reservation's `createdBy`. |
-| `Idempotency-Key` | optional on the creates below (Documented: no keyless create was recorded); a 47-character `xc1_` key (`xc1_` + 43 of `[A-Za-z0-9_-]`) was accepted as sent.                                                  |
-| `?office=USA`   | **in the query, never the body, on every write**, DELETE included. Missing: 400 `Office parameter is required`; an office outside the key's scope: 403 `{ error: "Access denied for this office" }` with no `details.code` (observed with `CANADA`). |
-| Body            | JSON, `Content-Type: application/json`.                                                                                                                            |
+| Part              | Value                                                                                                                                                                                                                                                |
+| :---------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `X-API-Key`       | as the reads.                                                                                                                                                                                                                                        |
+| `X-Acting-User`   | the Cadenax user id the key acts for. **Required on every mutating call** from an `agent` key — observed on POST and DELETE (the cancel included); PUT and PATCH Documented from Cadenax's source; the author is the reservation's `createdBy`.      |
+| `Idempotency-Key` | optional on the creates below (Documented: no keyless create was recorded); a 47-character `xc1_` key (`xc1_` + 43 of `[A-Za-z0-9_-]`) was accepted as sent.                                                                                         |
+| `?office=USA`     | **in the query, never the body, on every write**, DELETE included. Missing: 400 `Office parameter is required`; an office outside the key's scope: 403 `{ error: "Access denied for this office" }` with no `details.code` (observed with `CANADA`). |
+| Body              | JSON, `Content-Type: application/json`.                                                                                                                                                                                                              |
 
 A refusal is `{ error: "<sentence>", details: { code: "<CODE>", … } }`: the sentence is in `error`, the machine code in
 `details.code`, and there is no `success` field (the cancel's 400 is the exception: `{ success: false, error, message }`).
@@ -144,18 +144,18 @@ Body (observed): `clientId`; `lotAllocations: [{ lotId, allocatedPackages, price
 `expiryDate`, `expectedDeliveryDate`, `contactId`, `priceGuard`. An allocation names **packages**, not kilograms: the
 quantity is packages × the lot's `bagSize`. `pricePerKg` is required (at least 0.01). Each allocation either ties to a
 contract (`contractId`) or declares `spot: true`; `spot: true` was the only declaration observed. The client must hold a
-Cartera in the office and already have a reservation, delivery or contract there (see *Documented* below).
+Cartera in the office and already have a reservation, delivery or contract there (see _Documented_ below).
 
-| Case                                                           | Status · code                                                                 | Fixture                                  |
-| :------------------------------------------------------------- | :---------------------------------------------------------------------------- | :--------------------------------------- |
-| Created, author and key sent                                   | `201 { success, message: "Reservation created successfully", reservation }`  | `write-create-reservation`               |
-| Same key, same body, same author                               | `201`, **the same reservation** (same `_id`, one record), no replay marker    | `write-create-reservation-replay`        |
-| Same key, another body                                         | `409` `IDEMPOTENCY_KEY_REUSED`                                                | `write-error-key-reused`                 |
-| No `X-Acting-User`                                             | `403` `ACTING_USER_REQUIRED`                                                  | `write-error-acting-user-required`       |
-| An author that does not exist (a well-formed id, or malformed) | `403` `ACTING_USER_UNKNOWN`                                                   | `write-error-acting-user-unknown`        |
-| More packages than the lot has available                       | `400` `INSUFFICIENT_LOT_STOCK`, `details: { lotId, sku, lotStatus, availableKg, requestedKg }` | `write-error-insufficient-stock` |
-| A line priced at or under 1 per kg or at or under the lot cost, no `priceGuard` | `422` `PRICE_REVIEW_REQUIRED`, `details: { reasonRequired, lines: [{ lotId, pricePerKg, unitCost, packages, quantityKg, reasons: ["PRICE_LTE_ONE", "PRICE_LTE_COST"] }] }` | `write-error-price-review` |
-| An office the key does not reach                               | `403`, `{ error: "Access denied for this office" }`, no code                  | `write-error-office-denied`              |
+| Case                                                                            | Status · code                                                                                                                                                              | Fixture                            |
+| :------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------- |
+| Created, author and key sent                                                    | `201 { success, message: "Reservation created successfully", reservation }`                                                                                                | `write-create-reservation`         |
+| Same key, same body, same author                                                | `201`, **the same reservation** (same `_id`, one record), no replay marker                                                                                                 | `write-create-reservation-replay`  |
+| Same key, another body                                                          | `409` `IDEMPOTENCY_KEY_REUSED`                                                                                                                                             | `write-error-key-reused`           |
+| No `X-Acting-User`                                                              | `403` `ACTING_USER_REQUIRED`                                                                                                                                               | `write-error-acting-user-required` |
+| An author that does not exist (a well-formed id, or malformed)                  | `403` `ACTING_USER_UNKNOWN`                                                                                                                                                | `write-error-acting-user-unknown`  |
+| More packages than the lot has available                                        | `400` `INSUFFICIENT_LOT_STOCK`, `details: { lotId, sku, lotStatus, availableKg, requestedKg }`                                                                             | `write-error-insufficient-stock`   |
+| A line priced at or under 1 per kg or at or under the lot cost, no `priceGuard` | `422` `PRICE_REVIEW_REQUIRED`, `details: { reasonRequired, lines: [{ lotId, pricePerKg, unitCost, packages, quantityKg, reasons: ["PRICE_LTE_ONE", "PRICE_LTE_COST"] }] }` | `write-error-price-review`         |
+| An office the key does not reach                                                | `403`, `{ error: "Access denied for this office" }`, no code                                                                                                               | `write-error-office-denied`        |
 
 - **The created reservation** carries `createdBy` as a **bare user id** (the author), `status: "active"`, `origin: "manual"`,
   its `reservationNumber`, one entry in `lotAllocations` with `allocatedQuantity`, `allocatedPackages`, `movementId`, and an
@@ -183,12 +183,12 @@ Fixture `write-create-from-lots`.
 Body `{ reason? }` (at most 500 characters). It is Cadenax's cancel, not a hard delete: the reservation stays with
 `status: "cancelled"`, `remainingQuantity: 0`, its allocation `status: "cancelled"`, and the stock returns to the lot.
 
-| Case                         | Status · code                                                                                                      | Fixture                            |
-| :--------------------------- | :----------------------------------------------------------------------------------------------------------------- | :--------------------------------- |
-| Cancelled, author sent       | `200 { success, message: "Reservation cancelled successfully", reservation, deliveriesCancelled, deliveriesEdited, cancelledDeliveries, editedDeliveries }` | `write-cancel-reservation`         |
-| Already cancelled            | `400 { success: false, error: "Invalid operation", message: "Can only release active or partial reservations" }`   | `write-cancel-reservation-again`   |
-| No `X-Acting-User`           | `403` `ACTING_USER_REQUIRED` (as the create; no fixture of its own)                                                |                                    |
-| An id that is no reservation (of the office) | `404 { success: false, error: "Reservation not found" }`                                          | (as the read's 404)                |
+| Case                                         | Status · code                                                                                                                                               | Fixture                          |
+| :------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------- |
+| Cancelled, author sent                       | `200 { success, message: "Reservation cancelled successfully", reservation, deliveriesCancelled, deliveriesEdited, cancelledDeliveries, editedDeliveries }` | `write-cancel-reservation`       |
+| Already cancelled                            | `400 { success: false, error: "Invalid operation", message: "Can only release active or partial reservations" }`                                            | `write-cancel-reservation-again` |
+| No `X-Acting-User`                           | `403` `ACTING_USER_REQUIRED` (as the create; no fixture of its own)                                                                                         |                                  |
+| An id that is no reservation (of the office) | `404 { success: false, error: "Reservation not found" }`                                                                                                    | (as the read's 404)              |
 
 The cancel takes no `Idempotency-Key`: it is not behind the ledger, and a repeat is refused as above.
 
@@ -210,18 +210,18 @@ a request still running under the same key answers `409` `IDEMPOTENCY_REQUEST_IN
 
 ### Documented, not observed
 
-| What                                                                 | Status · code (from Cadenax's source)                                                                 | Why not observed                                                            |
-| :------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------- |
-| A write to an office in migration mirror                             | `423` `OFFICE_MIGRATION_MIRROR_READ_ONLY` (`officeMigrationGuard.ts`)                                 | The key reaches only `USA`, `migrationState: "operational"`; no mirror office is reachable. |
-| An author who is deactivated, or belongs to another office           | `403` `ACTING_USER_INACTIVE`, `ACTING_USER_OFFICE_MISMATCH`                                            | No such staff member was available to name without writing to staging's user directory. |
-| The user directory is unreachable                                    | `503` `ACTING_USER_DIRECTORY_UNAVAILABLE`                                                              | An outage.                                                                  |
-| A client with no Cartera in the office; a first transaction of a client | `403` `CLIENT_HAS_NO_PORTFOLIO_IN_OFFICE`, `LEAD_REQUIRES_PREPARED_ORDER`                          | Would need a client outside the office's book; the observed client had both. |
-| A lot that is not a lot of the office                                | `403` `LOT_OUTSIDE_OFFICE`                                                                             | Would need a lot of another office.                                         |
-| A contract-tie declaration missing in `strict` mode                  | `400` `CONTRACT_TIE_DECLARATION_REQUIRED`, `CONTRACT_TIE_DECLARATION_CONTRADICTORY`                   | Staging runs `tolerant`; every observed allocation declared `spot`.         |
-| A cancel blocked by an order that uses the reservation               | `409` `ORDERS_BLOCK_CANCELLATION`, with the code at the **top level** of the body, not in `details`   | The observed reservations had no delivery order.                            |
-| The other writes (update, contracts, deliveries, companies, contacts) | their own routes, in Cadenax's OpenAPI and source (table above)                                      | Not part of this observation; no staging write was made for them.            |
-| A company create or edit with an owner that is unknown or inactive   | `400` `CLIENT_OWNER_NOT_FOUND`, `CLIENT_OWNER_INACTIVE` (the tools do not send an owner)               | Not reachable through the tools' arguments.                                  |
-| A contract write by a key with a list price floor                    | `403` `FLOORED_KEY_CANNOT_WRITE_CONTRACTS`                                                            | The observed key has no floor.                                               |
+| What                                                                    | Status · code (from Cadenax's source)                                                               | Why not observed                                                                            |
+| :---------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------ |
+| A write to an office in migration mirror                                | `423` `OFFICE_MIGRATION_MIRROR_READ_ONLY` (`officeMigrationGuard.ts`)                               | The key reaches only `USA`, `migrationState: "operational"`; no mirror office is reachable. |
+| An author who is deactivated, or belongs to another office              | `403` `ACTING_USER_INACTIVE`, `ACTING_USER_OFFICE_MISMATCH`                                         | No such staff member was available to name without writing to staging's user directory.     |
+| The user directory is unreachable                                       | `503` `ACTING_USER_DIRECTORY_UNAVAILABLE`                                                           | An outage.                                                                                  |
+| A client with no Cartera in the office; a first transaction of a client | `403` `CLIENT_HAS_NO_PORTFOLIO_IN_OFFICE`, `LEAD_REQUIRES_PREPARED_ORDER`                           | Would need a client outside the office's book; the observed client had both.                |
+| A lot that is not a lot of the office                                   | `403` `LOT_OUTSIDE_OFFICE`                                                                          | Would need a lot of another office.                                                         |
+| A contract-tie declaration missing in `strict` mode                     | `400` `CONTRACT_TIE_DECLARATION_REQUIRED`, `CONTRACT_TIE_DECLARATION_CONTRADICTORY`                 | Staging runs `tolerant`; every observed allocation declared `spot`.                         |
+| A cancel blocked by an order that uses the reservation                  | `409` `ORDERS_BLOCK_CANCELLATION`, with the code at the **top level** of the body, not in `details` | The observed reservations had no delivery order.                                            |
+| The other writes (update, contracts, deliveries, companies, contacts)   | their own routes, in Cadenax's OpenAPI and source (table above)                                     | Not part of this observation; no staging write was made for them.                           |
+| A company create or edit with an owner that is unknown or inactive      | `400` `CLIENT_OWNER_NOT_FOUND`, `CLIENT_OWNER_INACTIVE` (the tools do not send an owner)            | Not reachable through the tools' arguments.                                                 |
+| A contract write by a key with a list price floor                       | `403` `FLOORED_KEY_CANNOT_WRITE_CONTRACTS`                                                          | The observed key has no floor.                                                              |
 
 ## Fixtures
 
