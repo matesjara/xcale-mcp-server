@@ -1,0 +1,6 @@
+{
+  "error": "The sync cursor could not be read: it is not a token this service issued. Drop it and start a fresh sync.",
+  "details": {
+    "code": "INVALID_SYNC_CURSOR"
+  }
+}

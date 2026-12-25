@@ -1,0 +1,7 @@
+{
+  "error": "limit must be an integer between 1 and 1000",
+  "details": {
+    "code": "SYNC_INVALID_LIMIT",
+    "maxLimit": 1000
+  }
+}
