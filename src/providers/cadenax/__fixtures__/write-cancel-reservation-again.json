@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "DELETE",
+    "path": "/reservations/64f0000000000000000000b6?office=USA",
+    "headers": {
+      "X-Acting-User": "64f0000000000000000000b1",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "reason": "Example reason"
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "success": false,
+      "error": "Invalid operation",
+      "message": "Can only release active or partial reservations"
+    }
+  }
+}

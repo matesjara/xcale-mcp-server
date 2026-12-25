@@ -1,0 +1,32 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/reservations?office=USA",
+    "headers": {
+      "X-Acting-User": "64f0000000000000000000b1",
+      "Idempotency-Key": "xc1_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCde",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "clientId": "64f0000000000000000000b2",
+      "notes": "Example other notes",
+      "lotAllocations": [
+        {
+          "lotId": "64f0000000000000000000b3",
+          "allocatedPackages": 1,
+          "pricePerKg": 25,
+          "spot": true
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "This Idempotency-Key was already used for a different request. Use a new key, or repeat the original request exactly.",
+      "details": {
+        "code": "IDEMPOTENCY_KEY_REUSED"
+      }
+    }
+  }
+}

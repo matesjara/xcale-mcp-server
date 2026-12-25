@@ -112,7 +112,8 @@ describe('cadenax provider — discovery', () => {
   });
 
   it('publishes the reads to an agent and keeps the identity tools off its menu', () => {
-    const tools = cadenaxProvider.listTools();
+    // The write tools are published too (`writes.test.ts`); the reads are the read-only ones.
+    const tools = cadenaxProvider.listTools().filter((t) => t.readOnly);
     expect(tools.map((t) => t.name).sort()).toEqual(PUBLISHED);
     // Every published tool is a read for the account's own staff, and says so.
     for (const t of tools) {
