@@ -32,7 +32,7 @@ migrationState, defaultCurrency }] }` — a bare object, no envelope. It is `con
 - Every office-scoped call sends `office=<the connection's office>`. Without it Cadenax answers 400 (validation);
   with an office outside the key's scope, 400 `Invalid office code` on searches and 403 on `/users/by-phone`.
 
-## Published tools (all `audience: operator`, `readOnly`)
+## Published read tools (all `audience: operator`, `readOnly`)
 
 Bodies are returned **as Cadenax sent them**; only list envelopes are mapped onto the uniform page.
 
@@ -93,9 +93,36 @@ forwards a sentence that names a key: any `cof_<env>_` prefix, staging's `cof_st
 ## Writes
 
 **Observed** on 2026-12-25 against staging, USA, with the same `agent` / `sales` key as the reads. The recordings are
-`__fixtures__/write-*.json` (anonymized: each is `{ request, response: { status, body } }`). Nothing here is
-published as a tool yet (GA1, matesjara/xcale-mcp-server#233); this is the wire those tools will speak. Every reservation
-the observation created was cancelled before it ended.
+`__fixtures__/write-*.json` (anonymized: each is `{ request, response: { status, body } }`). The ten tools
+below publish it (matesjara/xcale-mcp-server#233). Every reservation the observation created was cancelled before it ended.
+
+### Published write tools (all `audience: operator`)
+
+Every write tool takes a required `actingUserId` (sent as `X-Acting-User`; `actingUserField`), each create also a required
+`idempotencyKey` (sent as `Idempotency-Key`; `idempotencyKeyField`). Neither value is echoed in a result, a message or an
+error, and nothing is kept between calls. The office is the connection's, in the query of every call, never an argument.
+Each is sent once and never retried (ADR 0015). Bodies come back as Cadenax sent them; the `ok` message of a create says that
+the same request by the same person within 24 hours returns the existing record, not a second one. The ADR of the three
+`_meta` keys is [`acting-user-confirmation-idempotency-meta-keys`](../../adr/acting-user-confirmation-idempotency-meta-keys.md).
+
+| Tool | Cadenax call | Confirmation | Key | Evidence |
+| :-- | :-- | :-- | :-- | :-- |
+| `mcp_cadenax_create_reservation` | `POST /reservations` | `write` | yes | Observed |
+| `mcp_cadenax_update_reservation` | `PATCH /reservations/{id}` — `expiryDate`, `expectedDeliveryDate`, `notes` | `write` | no | Documented (OpenAPI) |
+| `mcp_cadenax_cancel_reservation` | `DELETE /reservations/{id}` — soft; body `{ reason? }` | `sensitive` | no | Observed |
+| `mcp_cadenax_create_contract` | `POST /contracts` | `write` | yes | Documented (OpenAPI, source) |
+| `mcp_cadenax_close_contract` | `PUT /contracts/{id}` with `{ status: "completed" }` — Cadenax has no close route; this is its manual completion, kept on record | `sensitive` | no | Documented (validator, source) |
+| `mcp_cadenax_create_delivery_order` | `POST /deliveries` with `allocation` items (reservation, allocation, kg) — behind the ledger, unlike `POST /reservations/{id}/create-delivery` | `sensitive` | yes | Documented (OpenAPI) |
+| `mcp_cadenax_create_company` | `POST /companies` — the connection's office is also in the body, which Cadenax's validator reads | `sensitive` | yes | Documented (source) |
+| `mcp_cadenax_update_company` | `PUT /companies/{id}` | `write` | no | Documented (OpenAPI) |
+| `mcp_cadenax_create_contact` | `POST /contacts` | `write` | yes | Documented (OpenAPI) |
+| `mcp_cadenax_update_contact` | `PUT /contacts/{id}` — its phone included | `write` | no | Documented (OpenAPI) |
+
+Not published: `POST /reservations/create-from-lots` (observed, but `create_reservation` covers it), a contract cancel
+(`POST /contracts/{id}/cancel`, which also cancels scheduled deliveries), any hard delete, and the rest of Cadenax's writes.
+A refusal keeps its status, `details.code` and sentence; two codes sit outside `details`: `ORDERS_BLOCK_CANCELLATION` (a
+cancel refused with `409`, the code at the body's root) and `RESERVATION_BLOCKED` (a bare word in `error`, from the
+purchase-order routes, not from these tools).
 
 ### What every write carries
 
@@ -192,7 +219,9 @@ a request still running under the same key answers `409` `IDEMPOTENCY_REQUEST_IN
 | A lot that is not a lot of the office                                | `403` `LOT_OUTSIDE_OFFICE`                                                                             | Would need a lot of another office.                                         |
 | A contract-tie declaration missing in `strict` mode                  | `400` `CONTRACT_TIE_DECLARATION_REQUIRED`, `CONTRACT_TIE_DECLARATION_CONTRADICTORY`                   | Staging runs `tolerant`; every observed allocation declared `spot`.         |
 | A cancel blocked by an order that uses the reservation               | `409` `ORDERS_BLOCK_CANCELLATION`, with the code at the **top level** of the body, not in `details`   | The observed reservations had no delivery order.                            |
-| The other writes (update, contracts, deliveries, companies, contacts) | their own routes, in Cadenax's OpenAPI                                                                | Not part of this observation; GA1 settles them.                             |
+| The other writes (update, contracts, deliveries, companies, contacts) | their own routes, in Cadenax's OpenAPI and source (table above)                                      | Not part of this observation; no staging write was made for them.            |
+| A company create or edit with an owner that is unknown or inactive   | `400` `CLIENT_OWNER_NOT_FOUND`, `CLIENT_OWNER_INACTIVE` (the tools do not send an owner)               | Not reachable through the tools' arguments.                                  |
+| A contract write by a key with a list price floor                    | `403` `FLOORED_KEY_CANNOT_WRITE_CONTRACTS`                                                            | The observed key has no floor.                                               |
 
 ## Fixtures
 
