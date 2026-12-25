@@ -37,9 +37,7 @@
             "spot": true,
             "_id": "64f0000000000000000000b4",
             "movementId": "64f0000000000000000000b5",
-            "movementIds": [
-              "64f0000000000000000000b5"
-            ]
+            "movementIds": ["64f0000000000000000000b5"]
           }
         ],
         "status": "cancelled",

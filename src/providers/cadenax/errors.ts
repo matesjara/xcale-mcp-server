@@ -42,10 +42,22 @@ const NAMES_A_KEY = /cof_[a-z]+_|x-api-key/i;
 
 const MAX_SENTENCE = 300;
 
+/**
+ * The two codes Cadenax puts at the ROOT of a body, beside `details.code`'s home: a cancel blocked by
+ * an order that uses the reservation (`409`, `{ success, error, code, message, details }`) and the
+ * mirror of a reservation block. A closed list, so a stray root `code` is still not read as one.
+ */
+const ROOT_CODES: ReadonlySet<string> = new Set([
+  'ORDERS_BLOCK_CANCELLATION',
+  'RESERVATION_BLOCKED',
+]);
+
 interface CadenaxErrorBody {
   readonly error?: unknown;
   /** Only on a request validation failure: `{ error: "Validation failed", message: "<why>" }`. */
   readonly message?: unknown;
+  /** Only the codes in `ROOT_CODES` are ever read from here. */
+  readonly code?: unknown;
   /** `{ code }` on the integration endpoints; an array of field errors on a validation failure. */
   readonly details?: { readonly code?: unknown } | readonly unknown[] | null;
 }
@@ -64,6 +76,12 @@ function parseBody(body: string): { code?: string; sentence?: string } {
       code = Array.isArray(parsed.details)
         ? undefined
         : (parsed.details as { code?: unknown } | null | undefined)?.code;
+      if (
+        typeof code !== 'string' &&
+        typeof parsed.code === 'string' &&
+        ROOT_CODES.has(parsed.code)
+      )
+        code = parsed.code;
       // A validation failure says what failed in `message` ("Invalid office code"), not `error`.
       sentence =
         typeof parsed.error === 'string' && typeof parsed.message === 'string'
