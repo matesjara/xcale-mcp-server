@@ -3,11 +3,12 @@ import { z } from 'zod';
 import { ProviderErrorCode } from '../../core/errors';
 import { definePaginatedList, type PaginatedHandlerResult } from '../../core/pagination';
 import { err, ok, toolFactory, type ToolDefinition } from '../../core/tool';
-import type { ToolIdentityPolicy } from '../../core/types';
 import type { CadenaxClient, CadenaxQuery } from './client';
 import type { CadenaxContext } from './context';
 import { cadenaxFailure, unwrapCadenax } from './errors';
 import { SLUG } from './manifest';
+import { AUDIENCE, CLIENT_RECORDS, isoDate, objectId } from './schemas';
+import { buildCadenaxWriteTools } from './write-tools';
 
 const tool = toolFactory<CadenaxContext>();
 
@@ -27,35 +28,10 @@ function isCadenaxJsonError(body: string): boolean {
 
 const noArgs = z.object({}).strict();
 
-/** A Cadenax document id (a MongoDB ObjectId). One path segment, and never anything else. */
-const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'A 24-character Cadenax id');
-
 /** Free-text search, as Cadenax's `q`. */
 const q = z.string().trim().min(1).max(200).optional();
 
 const order = z.enum(['asc', 'desc']).optional();
-
-/** An ISO calendar date, `YYYY-MM-DD`, that exists. */
-const isoDate = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use an ISO calendar date (YYYY-MM-DD)')
-  .refine((s) => {
-    const d = new Date(`${s}T00:00:00Z`);
-    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-  }, 'Not a real calendar date');
-
-/**
- * Every published tool is `operator`: Cadenax is Cofinet's internal book, read by its own staff. The
- * mark is a declaration whose meaning the consumer and the tenant's own configuration decide (see
- * matesjara/xcale-backend#602); nothing in this server filters by it.
- */
-const AUDIENCE = 'operator' as const;
-
-/**
- * The records of Cofinet's clients (who reserved, contracted and received what, and their contacts)
- * are returned without the caller naming a person: the broadest read each tool offers.
- */
-const CLIENT_RECORDS: ToolIdentityPolicy = { mode: 'subject-scoped' };
 
 /**
  * Cadenax's list envelope — `{ success, data: [...], pagination: { page, limit, total, totalPages } }`
@@ -503,5 +479,7 @@ export function buildCadenaxTools(
           'search contacts',
         ),
     }),
+
+    ...buildCadenaxWriteTools(client),
   ];
 }

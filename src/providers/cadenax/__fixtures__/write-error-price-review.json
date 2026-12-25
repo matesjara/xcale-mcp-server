@@ -38,10 +38,7 @@
             "unitCost": 1,
             "packages": 1,
             "quantityKg": 24,
-            "reasons": [
-              "PRICE_LTE_ONE",
-              "PRICE_LTE_COST"
-            ]
+            "reasons": ["PRICE_LTE_ONE", "PRICE_LTE_COST"]
           }
         ]
       }
