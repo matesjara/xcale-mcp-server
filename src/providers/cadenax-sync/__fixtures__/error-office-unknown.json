@@ -1,0 +1,6 @@
+{
+  "error": "Unknown office: ZZZ",
+  "details": {
+    "code": "SYNC_OFFICE_UNKNOWN"
+  }
+}
