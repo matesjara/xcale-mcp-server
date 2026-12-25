@@ -1,0 +1,29 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/reservations?office=CANADA",
+    "headers": {
+      "X-Acting-User": "64f0000000000000000000b1",
+      "Idempotency-Key": "xc1_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCde",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "clientId": "64f0000000000000000000b2",
+      "notes": "Example notes",
+      "lotAllocations": [
+        {
+          "lotId": "64f0000000000000000000b3",
+          "allocatedPackages": 1,
+          "pricePerKg": 25,
+          "spot": true
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "error": "Access denied for this office"
+    }
+  }
+}

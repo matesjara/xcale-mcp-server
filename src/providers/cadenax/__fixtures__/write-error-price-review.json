@@ -1,0 +1,50 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/reservations?office=USA",
+    "headers": {
+      "X-Acting-User": "64f0000000000000000000b1",
+      "Idempotency-Key": "xc1_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCde",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "clientId": "64f0000000000000000000b2",
+      "notes": "Example notes",
+      "lotAllocations": [
+        {
+          "lotId": "64f0000000000000000000b3",
+          "allocatedPackages": 1,
+          "pricePerKg": 0.5,
+          "spot": true
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "error": "Price review required: one or more lines are priced at or under 1 per kg or at or under the lot cost. Confirm and give a written reason (priceGuard) to save.",
+      "details": {
+        "code": "PRICE_REVIEW_REQUIRED",
+        "reasonRequired": true,
+        "lines": [
+          {
+            "ref": {
+              "lotId": "64f0000000000000000000b3"
+            },
+            "lotId": "64f0000000000000000000b3",
+            "lotLabel": "Example lotLabel",
+            "pricePerKg": 0.5,
+            "unitCost": 1,
+            "packages": 1,
+            "quantityKg": 24,
+            "reasons": [
+              "PRICE_LTE_ONE",
+              "PRICE_LTE_COST"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

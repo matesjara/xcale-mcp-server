@@ -1,0 +1,72 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/reservations?office=USA",
+    "headers": {
+      "X-Acting-User": "64f0000000000000000000b1",
+      "Idempotency-Key": "xc1_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCde",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "clientId": "64f0000000000000000000b2",
+      "notes": "Example notes",
+      "lotAllocations": [
+        {
+          "lotId": "64f0000000000000000000b3",
+          "allocatedPackages": 1,
+          "pricePerKg": 25,
+          "spot": true
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "success": true,
+      "message": "Reservation created successfully",
+      "reservation": {
+        "reservationNumber": "Example reservationNumber",
+        "office": "USA",
+        "clientId": "64f0000000000000000000b2",
+        "totalQuantity": 10,
+        "totalValue": 1000,
+        "lotAllocations": [
+          {
+            "lotId": "64f0000000000000000000b3",
+            "allocatedQuantity": 10,
+            "allocatedPackages": 1,
+            "pricePerKg": 1000,
+            "totalValue": 1000,
+            "fulfilledQuantity": 0,
+            "remainingQuantity": 10,
+            "status": "active",
+            "allocationDate": "2030-01-01T00:00:00.000Z",
+            "fulfillmentHistory": [],
+            "spot": true,
+            "_id": "64f0000000000000000000b4",
+            "movementId": "64f0000000000000000000b5",
+            "movementIds": [
+              "64f0000000000000000000b5"
+            ]
+          }
+        ],
+        "status": "active",
+        "reservationDate": "2030-01-01T00:00:00.000Z",
+        "expiryDate": "2030-01-01T00:00:00.000Z",
+        "fulfilledQuantity": 0,
+        "remainingQuantity": 10,
+        "notes": "Example notes",
+        "createdBy": "64f0000000000000000000b1",
+        "origin": "manual",
+        "_id": "64f0000000000000000000b6",
+        "createdAt": "2030-01-01T00:00:00.000Z",
+        "updatedAt": "2030-01-01T00:00:00.000Z",
+        "reservationYear": 30,
+        "reservationSequence": 1,
+        "_lastWrite": null,
+        "__v": 1
+      }
+    }
+  }
+}

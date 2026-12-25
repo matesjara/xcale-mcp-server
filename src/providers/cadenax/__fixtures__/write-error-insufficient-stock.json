@@ -1,0 +1,37 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/reservations?office=USA",
+    "headers": {
+      "X-Acting-User": "64f0000000000000000000b1",
+      "Idempotency-Key": "xc1_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCde",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "clientId": "64f0000000000000000000b2",
+      "notes": "Example notes",
+      "lotAllocations": [
+        {
+          "lotId": "64f0000000000000000000b3",
+          "allocatedPackages": 100000,
+          "pricePerKg": 25,
+          "spot": true
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "Insufficient expected stock in lot Example sku. Available: 100kg, Requested: 2400000kg",
+      "details": {
+        "code": "INSUFFICIENT_LOT_STOCK",
+        "lotId": "64f0000000000000000000b3",
+        "sku": "Example sku",
+        "lotStatus": "expected",
+        "availableKg": 100,
+        "requestedKg": 2400000
+      }
+    }
+  }
+}
