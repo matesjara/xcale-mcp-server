@@ -93,7 +93,7 @@ forwards a sentence that names a key: any `cof_<env>_` prefix, staging's `cof_st
 ## Writes
 
 **Observed** on 2026-12-25 against staging, USA, with the same `agent` / `sales` key as the reads. The recordings are
-`__fixtures__/write-*.json` (anonymized: each is `{ request, response: { status, body } }`). The ten tools
+`__fixtures__/write-*.json` (anonymized: each is `{ request, response: { status, body } }`). The eleven tools
 below publish it (matesjara/xcale-mcp-server#233). Every reservation the observation created was cancelled before it ended.
 
 ### Published write tools (all `audience: operator`)
@@ -111,15 +111,15 @@ the same request by the same person within 24 hours returns the existing record,
 | `mcp_cadenax_update_reservation` | `PATCH /reservations/{id}` — `expiryDate`, `expectedDeliveryDate`, `notes` | `write` | no | Documented (OpenAPI) |
 | `mcp_cadenax_cancel_reservation` | `DELETE /reservations/{id}` — soft; body `{ reason? }` | `sensitive` | no | Observed |
 | `mcp_cadenax_create_contract` | `POST /contracts` | `write` | yes | Documented (OpenAPI, source) |
-| `mcp_cadenax_close_contract` | `PUT /contracts/{id}` with `{ status: "completed" }` — Cadenax has no close route; this is its manual completion, kept on record | `sensitive` | no | Documented (validator, source) |
+| `mcp_cadenax_close_contract` | `PUT /contracts/{id}` with `{ status: "completed" }` — the contract was fulfilled; its scheduled deliveries are untouched. `completed` is read from Cadenax's update validator; the OpenAPI body schema does not list `status` | `sensitive` | no | Documented (validator, source) |
+| `mcp_cadenax_cancel_contract` | `POST /contracts/{id}/cancel` with `{ reason, confirmAction: true }` — soft; also cancels every scheduled delivery of the contract. Refusals carry only a sentence (`400` reason or confirmation missing, or not cancellable; `403`/`404`) besides the common codes | `sensitive` | no | Documented (`contractController.cancelContract`) |
 | `mcp_cadenax_create_delivery_order` | `POST /deliveries` with `allocation` items (reservation, allocation, kg) — behind the ledger, unlike `POST /reservations/{id}/create-delivery` | `sensitive` | yes | Documented (OpenAPI) |
 | `mcp_cadenax_create_company` | `POST /companies` — the connection's office is also in the body, which Cadenax's validator reads | `sensitive` | yes | Documented (source) |
 | `mcp_cadenax_update_company` | `PUT /companies/{id}` | `write` | no | Documented (OpenAPI) |
 | `mcp_cadenax_create_contact` | `POST /contacts` | `write` | yes | Documented (OpenAPI) |
 | `mcp_cadenax_update_contact` | `PUT /contacts/{id}` — its phone included | `write` | no | Documented (OpenAPI) |
 
-Not published: `POST /reservations/create-from-lots` (observed, but `create_reservation` covers it), a contract cancel
-(`POST /contracts/{id}/cancel`, which also cancels scheduled deliveries), any hard delete, and the rest of Cadenax's writes.
+Not published: `POST /reservations/create-from-lots` (observed, but `create_reservation` covers it), any hard delete, and the rest of Cadenax's writes.
 A refusal keeps its status, `details.code` and sentence; two codes sit outside `details`: `ORDERS_BLOCK_CANCELLATION` (a
 cancel refused with `409`, the code at the body's root) and `RESERVATION_BLOCKED` (a bare word in `error`, from the
 purchase-order routes, not from these tools).

@@ -332,10 +332,12 @@ export function buildCadenaxWriteTools(
       name: `mcp_${SLUG}_close_contract`,
       confirmation: 'sensitive',
       description:
-        "Close a contract of the connection's office: Cadenax's own close, which sets its status to " +
-        '`completed`. This is not a delete and not a cancel (a cancel also cancels the contract’s ' +
-        'scheduled deliveries and is not offered here): the contract stays on record and can be ' +
-        'reopened by a person in Cadenax. Takes no idempotency key.',
+        "Close a contract of the connection's office because it was fulfilled: Cadenax's own " +
+        'completion, which sets its status to `completed`. It leaves the contract’s scheduled ' +
+        'deliveries untouched and is not a delete; the contract stays on record and a person can ' +
+        'reopen it in Cadenax. If the client backed out, use `mcp_cadenax_cancel_contract` ' +
+        'instead. (`completed` is read from Cadenax’s update validator; its OpenAPI body schema ' +
+        'does not list `status`.) Takes no idempotency key.',
       input: z.object({ actingUserId, contractId: objectId }).strict(),
       handler: (a, ctx) =>
         run(
@@ -344,6 +346,33 @@ export function buildCadenaxWriteTools(
           { method: 'PUT', segments: ['contracts', a.contractId], body: { status: 'completed' } },
           'close contract',
           'Contract closed; it stays on record as completed.',
+        ),
+    }),
+
+    tool({
+      ...base,
+      name: `mcp_${SLUG}_cancel_contract`,
+      confirmation: 'sensitive',
+      description:
+        "Cancel a contract of the connection's office because the client backed out. This is " +
+        'Cadenax’s own cancel, not a hard delete: the contract stays on record as `cancelled`. It ' +
+        'ALSO cancels every scheduled delivery of the contract. If the contract was fulfilled, use ' +
+        '`mcp_cadenax_close_contract` instead. A reason is required. Takes no idempotency key: a ' +
+        'repeat is refused, not duplicated.',
+      input: z.object({ actingUserId, contractId: objectId, reason: text(500) }).strict(),
+      handler: (a, ctx) =>
+        run(
+          a,
+          { office: ctx.metadata.office, request: ctx.request },
+          {
+            method: 'POST',
+            segments: ['contracts', a.contractId, 'cancel'],
+            // Cadenax demands `confirmAction: true` beside the reason; the call itself was confirmed
+            // by the consumer under the tool's `sensitive` class.
+            body: { reason: a.reason, confirmAction: true },
+          },
+          'cancel contract',
+          'Contract cancelled; it stays on record as cancelled, with its scheduled deliveries cancelled.',
         ),
     }),
 

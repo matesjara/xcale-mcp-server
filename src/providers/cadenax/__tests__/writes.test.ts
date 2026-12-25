@@ -145,6 +145,15 @@ const CASES: Case[] = [
     keyed: false,
   },
   {
+    name: 'mcp_cadenax_cancel_contract',
+    args: { contractId: ID, reason: 'client backed out' },
+    method: 'POST',
+    path: `/api/contracts/${ID}/cancel`,
+    body: { reason: 'client backed out', confirmAction: true },
+    confirmation: 'sensitive',
+    keyed: false,
+  },
+  {
     name: 'mcp_cadenax_create_delivery_order',
     args: {
       clientId: ID,
@@ -246,7 +255,7 @@ describe('cadenax writes — what is published', () => {
     await runProviderConformance(provider);
   });
 
-  it('publishes the ten write tools, to the operator audience, none of them read-only', () => {
+  it('publishes the eleven write tools, to the operator audience, none of them read-only', () => {
     expect(tools.map((t) => t.name).sort()).toEqual(WRITE_NAMES);
     for (const t of tools) {
       expect(t.audience, t.name).toBe('operator');
@@ -291,7 +300,11 @@ describe('cadenax writes — what is published', () => {
   });
 
   it('says that cancel and close are Cadenax soft actions, not deletions', () => {
-    for (const name of ['mcp_cadenax_cancel_reservation', 'mcp_cadenax_close_contract']) {
+    for (const name of [
+      'mcp_cadenax_cancel_reservation',
+      'mcp_cadenax_close_contract',
+      'mcp_cadenax_cancel_contract',
+    ]) {
       const description = tools.find((x) => x.name === name)?.description ?? '';
       expect(description, name).toMatch(/not (a )?(hard )?delet/i);
     }
@@ -758,4 +771,135 @@ describe('cadenax writes — at most once, no state', () => {
       expect(text).not.toContain(IDEM);
     }
   });
+});
+
+// ---------------------------------------------------------------------------
+// The two ways a contract ends
+// ---------------------------------------------------------------------------
+
+describe('cadenax writes — close and cancel a contract', () => {
+  const tools = createCadenaxProvider().listTools();
+  const describe_ = (name: string) => tools.find((t) => t.name === name)?.description ?? '';
+
+  it('close sends exactly PUT /contracts/{id}?office= with { status: completed } for the acting user', async () => {
+    const capture: Captured[] = [];
+    await createCadenaxProvider({ fetchImpl: fakeFetch({ body: {}, capture }) }).callTool(
+      'mcp_cadenax_close_contract',
+      { contractId: ID, actingUserId: ACTOR },
+      ctx(),
+    );
+    const sent = capture[0] as Captured;
+    expect(sent.init.method).toBe('PUT');
+    expect(sent.url).toBe(`${BASE}/contracts/${ID}?office=USA`);
+    expect(JSON.parse(sent.init.body ?? 'null')).toEqual({ status: 'completed' });
+    expect(sent.init.headers?.['X-Acting-User']).toBe(ACTOR);
+    expect(sent.init.headers?.['Idempotency-Key']).toBeUndefined();
+  });
+
+  it('close says it marks the contract fulfilled, leaves its deliveries, and points to cancel', () => {
+    const d = describe_('mcp_cadenax_close_contract');
+    expect(d).toMatch(/fulfilled/i);
+    expect(d).toMatch(/scheduled deliveries (are )?untouched|leaves .*scheduled deliveries/i);
+    expect(d).toContain('mcp_cadenax_cancel_contract');
+    expect(d).toMatch(/validator/i);
+  });
+
+  it('cancel says it is the soft cancel, cancels every scheduled delivery, and points to close', () => {
+    const d = describe_('mcp_cadenax_cancel_contract');
+    expect(d).toMatch(/not a hard delete/i);
+    expect(d).toMatch(/every scheduled delivery/i);
+    expect(d).toContain('mcp_cadenax_close_contract');
+  });
+
+  it('cancel requires a reason, and sends the confirmation Cadenax asks for itself', async () => {
+    const capture: Captured[] = [];
+    const provider = createCadenaxProvider({ fetchImpl: fakeFetch({ body: {}, capture }) });
+    const r = await provider.callTool(
+      'mcp_cadenax_cancel_contract',
+      { contractId: ID, actingUserId: ACTOR },
+      ctx(),
+    );
+    expect(r).toMatchObject({ kind: 'error', code: ProviderErrorCode.INVALID_INPUT });
+    expect(capture).toHaveLength(0);
+    const refused = await provider.callTool(
+      'mcp_cadenax_cancel_contract',
+      { contractId: ID, actingUserId: ACTOR, reason: 'x', confirmAction: false },
+      ctx(),
+    );
+    expect(refused).toMatchObject({ kind: 'error', code: ProviderErrorCode.INVALID_INPUT });
+  });
+
+  it('shares nothing between a close and a cancel by two people', async () => {
+    const seen: Captured[] = [];
+    const provider = createCadenaxProvider({ fetchImpl: fakeFetch({ body: {}, capture: seen }) });
+    await provider.callTool(
+      'mcp_cadenax_cancel_contract',
+      { contractId: ID, actingUserId: ACTOR, reason: 'backed out' },
+      ctx(),
+    );
+    await provider.callTool(
+      'mcp_cadenax_close_contract',
+      { contractId: ID, actingUserId: OTHER_ACTOR },
+      ctx(),
+    );
+    expect(seen.map((s) => s.init.headers?.['X-Acting-User'])).toEqual([ACTOR, OTHER_ACTOR]);
+    expect(seen.map((s) => s.init.method)).toEqual(['POST', 'PUT']);
+  });
+
+  const CANCEL = CASES.find((c) => c.name === 'mcp_cadenax_cancel_contract') as Case;
+  const REFUSALS: ReadonlyArray<[number, unknown, ProviderErrorCode, string]> = [
+    [400, { error: 'Cancellation reason is required' }, ProviderErrorCode.INVALID_INPUT, ''],
+    [400, { error: 'Explicit confirmation is required' }, ProviderErrorCode.INVALID_INPUT, ''],
+    [
+      400,
+      { error: 'Contract cannot be cancelled: it has delivered orders' },
+      ProviderErrorCode.INVALID_INPUT,
+      '',
+    ],
+    [403, { error: 'Access denied for this office' }, ProviderErrorCode.PROVIDER_ERROR, ''],
+    [
+      403,
+      { error: 'Contract does not belong to the specified office' },
+      ProviderErrorCode.PROVIDER_ERROR,
+      '',
+    ],
+    [404, { error: 'Contract not found' }, ProviderErrorCode.PROVIDER_ERROR, ''],
+    [
+      403,
+      { error: 'Sentence.', details: { code: 'FLOORED_KEY_CANNOT_WRITE_CONTRACTS' } },
+      ProviderErrorCode.PROVIDER_ERROR,
+      'FLOORED_KEY_CANNOT_WRITE_CONTRACTS',
+    ],
+    [
+      403,
+      { error: 'Sentence.', details: { code: 'ACTING_USER_REQUIRED' } },
+      ProviderErrorCode.PROVIDER_ERROR,
+      'ACTING_USER_REQUIRED',
+    ],
+    [
+      403,
+      { error: 'Sentence.', details: { code: 'ACTING_USER_OFFICE_MISMATCH' } },
+      ProviderErrorCode.PROVIDER_ERROR,
+      'ACTING_USER_OFFICE_MISMATCH',
+    ],
+    [
+      423,
+      { error: 'Sentence.', details: { code: 'OFFICE_MIGRATION_MIRROR_READ_ONLY' } },
+      ProviderErrorCode.PROVIDER_ERROR,
+      'OFFICE_MIGRATION_MIRROR_READ_ONLY',
+    ],
+  ];
+
+  it.each(REFUSALS)(
+    'cancel refusal %s keeps its status, sentence and code',
+    async (status, body, expected, code) => {
+      const r = await callWith(CANCEL, { status, body });
+      expect(r).toMatchObject({ kind: 'error', code: expected });
+      const message = (r as { message: string }).message;
+      expect(message).toContain(`HTTP ${status}${code ? `, ${code}` : ''}`);
+      expect(message).toContain(
+        (body as { error: string }).error === 'Sentence.' ? '' : (body as { error: string }).error,
+      );
+    },
+  );
 });
