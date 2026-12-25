@@ -1,0 +1,31 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/reservations?office=USA",
+    "headers": {
+      "Idempotency-Key": "xc1_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCde",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "clientId": "64f0000000000000000000b2",
+      "notes": "Example notes",
+      "lotAllocations": [
+        {
+          "lotId": "64f0000000000000000000b3",
+          "allocatedPackages": 1,
+          "pricePerKg": 25,
+          "spot": true
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "error": "This API key writes only on behalf of a person. Send X-Acting-User with the id of the Cofinet user making the request.",
+      "details": {
+        "code": "ACTING_USER_REQUIRED"
+      }
+    }
+  }
+}
