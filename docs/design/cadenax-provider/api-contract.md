@@ -102,8 +102,8 @@ the observation created was cancelled before it ended.
 | Part            | Value                                                                                                                                                              |
 | :-------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `X-API-Key`     | as the reads.                                                                                                                                                      |
-| `X-Acting-User` | the Cadenax user id the key acts for. **Required on every mutating call (POST, PUT, PATCH, DELETE, the cancel included)** from an `agent` key; the author is the reservation's `createdBy`. |
-| `Idempotency-Key` | optional on the creates below; a 47-character `xc1_` key (`xc1_` + 43 of `[A-Za-z0-9_-]`) was accepted as sent.                                                  |
+| `X-Acting-User` | the Cadenax user id the key acts for. **Required on every mutating call** from an `agent` key — observed on POST and DELETE (the cancel included); PUT and PATCH Documented from Cadenax's source; the author is the reservation's `createdBy`. |
+| `Idempotency-Key` | optional on the creates below (Documented: no keyless create was recorded); a 47-character `xc1_` key (`xc1_` + 43 of `[A-Za-z0-9_-]`) was accepted as sent.                                                  |
 | `?office=USA`   | **in the query, never the body, on every write**, DELETE included. Missing: 400 `Office parameter is required`; an office outside the key's scope: 403 `{ error: "Access denied for this office" }` with no `details.code` (observed with `CANADA`). |
 | Body            | JSON, `Content-Type: application/json`.                                                                                                                            |
 
