@@ -1,0 +1,120 @@
+{
+  "data": [
+    {
+      "kind": "company",
+      "op": "upsert",
+      "id": "64f0000000000000000000c1",
+      "office": null,
+      "occurredAt": "2030-01-01T00:00:00.000Z",
+      "changedAt": "2030-01-01T00:00:00.000Z",
+      "version": 1893456000000,
+      "data": {
+        "id": "64f0000000000000000000c1",
+        "name": "Example Roasters",
+        "country": "United States",
+        "type": "CLIENT",
+        "sector": "COFFEE_ROASTING",
+        "email": "info@example.com",
+        "isActive": true,
+        "taxId": null,
+        "billingCurrency": null,
+        "paymentTermsDays": null,
+        "paymentTermsType": null,
+        "ownerId": "64f0000000000000000000a1",
+        "owner": {
+          "id": "64f0000000000000000000a1",
+          "name": "Example Owner"
+        },
+        "primaryContactId": null,
+        "createdAt": "2030-01-01T00:00:00.000Z",
+        "updatedAt": "2030-01-01T00:00:00.000Z"
+      }
+    },
+    {
+      "kind": "contact",
+      "op": "upsert",
+      "id": "64f0000000000000000000d1",
+      "office": null,
+      "occurredAt": "2030-01-01T00:00:00.000Z",
+      "changedAt": "2030-01-01T00:00:00.000Z",
+      "version": 1893456000000,
+      "data": {
+        "id": "64f0000000000000000000d1",
+        "companyId": "64f0000000000000000000c1",
+        "name": "Example Contact",
+        "email": "contact@example.com",
+        "phone": "+15550000001",
+        "phoneRaw": "+15550000001",
+        "role": "Owner",
+        "reachability": {
+          "whatsapp": "valid",
+          "email": "valid"
+        },
+        "deletedAt": null,
+        "createdAt": "2030-01-01T00:00:00.000Z",
+        "updatedAt": "2030-01-01T00:00:00.000Z"
+      }
+    },
+    {
+      "kind": "contact",
+      "op": "upsert",
+      "id": "64f0000000000000000000d2",
+      "office": null,
+      "occurredAt": "2030-01-01T00:00:00.000Z",
+      "changedAt": "2030-01-01T00:00:00.000Z",
+      "version": 1893456000000,
+      "data": {
+        "id": "64f0000000000000000000d2",
+        "companyId": "64f0000000000000000000c1",
+        "name": "Example Contact",
+        "email": "contact@example.com",
+        "phone": null,
+        "phoneRaw": null,
+        "role": "Primary Contact",
+        "reachability": {
+          "whatsapp": "missing",
+          "email": "valid"
+        },
+        "deletedAt": null,
+        "createdAt": "2030-01-01T00:00:00.000Z",
+        "updatedAt": "2030-01-01T00:00:00.000Z"
+      }
+    },
+    {
+      "kind": "reservation",
+      "op": "upsert",
+      "id": "64f0000000000000000000b1",
+      "office": "USA",
+      "occurredAt": "2030-01-01T00:00:00.000Z",
+      "changedAt": "2030-01-01T00:00:00.000Z",
+      "version": 1893456000000,
+      "data": {
+        "id": "64f0000000000000000000b1",
+        "reservationNumber": "RSV-XX-00-1",
+        "status": "active",
+        "office": "USA",
+        "clientId": "64f0000000000000000000c1",
+        "contactId": null,
+        "quantity": 100,
+        "fulfilledQuantity": 0,
+        "remainingQuantity": 100,
+        "totalValue": 1000.5,
+        "currency": "USD",
+        "currencySource": "office_default",
+        "lotIds": ["64f0000000000000000000e1", "64f0000000000000000000e2"],
+        "contractIds": [],
+        "reservationDate": "2030-01-01T00:00:00.000Z",
+        "expiryDate": "2030-01-01T00:00:00.000Z",
+        "expectedDeliveryDate": null,
+        "createdAt": "2030-01-01T00:00:00.000Z",
+        "updatedAt": "2030-01-01T00:00:00.000Z"
+      }
+    }
+  ],
+  "cursor": "eyJ2IjoxLCJzIjp7ImNvbnRhY3QiOnsidCI6MTg5MzQ1NjAwMDAwMCwiaSI6IjY0ZjAwMDAwMDAwMDAwMDAwMDAwMDBkMCJ9LCJjb21wYW55Ijp7InQiOjE4OTM0NTYwMDAwMDEsImkiOiI2NGYwMDAwMDAwMDAwMDAwMDAwMDAwZDEifSwicmVzZXJ2YXRpb24iOnsidCI6MTg5MzQ1NjAwMDAwMiwiaSI6IjY0ZjAwMDAwMDAwMDAwMDAwMDAwMDBkMiJ9LCJjb250cmFjdCI6eyJ0IjoxODkzNDU2MDAwMDAzLCJpIjoiNjRmMDAwMDAwMDAwMDAwMDAwMDAwMGQzIn0sImRlbGl2ZXJ5Ijp7InQiOjE4OTM0NTYwMDAwMDQsImkiOiI2NGYwMDAwMDAwMDAwMDAwMDAwMDAwZDQifX19",
+  "hasMore": true,
+  "scope": {
+    "office": "USA",
+    "migrationState": "operational"
+  }
+}

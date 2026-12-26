@@ -1,0 +1,6 @@
+{
+  "error": "Office parameter is required",
+  "details": {
+    "code": "SYNC_OFFICE_REQUIRED"
+  }
+}

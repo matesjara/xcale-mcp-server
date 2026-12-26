@@ -1,0 +1,18 @@
+{
+  "kind": "api_key",
+  "keyId": "64f000000000000000000002",
+  "name": "xcale sync (USA)",
+  "role": "manager",
+  "purpose": "sync",
+  "environment": "staging",
+  "expiresAt": "2030-01-01T00:00:00.000Z",
+  "assignedOffices": [
+    {
+      "code": "USA",
+      "name": "Example name",
+      "isActive": true,
+      "migrationState": "operational",
+      "defaultCurrency": "USD"
+    }
+  ]
+}

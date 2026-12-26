@@ -2,6 +2,7 @@ import type { IProvider } from '../core/provider-port';
 import { autocoreProvider } from './autocore';
 import { aviratoProvider } from './avirato';
 import { cadenaxProvider } from './cadenax';
+import { cadenaxSyncProvider } from './cadenax-sync';
 import { cloudbedsProvider } from './cloudbeds';
 import { echoProvider } from './echo';
 import { erbonProvider } from './erbon';
@@ -38,4 +39,5 @@ export const PROVIDERS: readonly IProvider[] = [
   autocoreProvider,
   restofyProvider,
   cadenaxProvider,
+  cadenaxSyncProvider,
 ];
